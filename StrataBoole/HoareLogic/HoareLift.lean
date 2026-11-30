@@ -28,7 +28,7 @@ operators, literals, variables, equality and conditionals
 top of them and Strata does not have yet: the Boolean of an integer equality
 (`eval_eq_ints`), reading a variable of the store inside a denotation (`fvarVal_of_store`),
 and a function as its body from a factory lookup (`opInterp_of_body`). Step 2 of
-`docs/HoareLogic.md`; `StrataBooleTest/hoare_lift_forall.lean` is a worked example.
+`docs/HoareLogic.md`; `StrataBooleTest/HoareLogic/hoare_lift_forall.lean` is a worked example.
 -/
 
 public section

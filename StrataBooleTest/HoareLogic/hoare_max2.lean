@@ -3,7 +3,7 @@
 
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
-import StrataBoole.HoareLift
+import StrataBoole.HoareLogic.HoareLift
 import StrataBoole.MetaVerifier
 import Strata.Languages.Core.ProgramProps
 
@@ -14,7 +14,7 @@ lowered to Core inside Lean, whose contract is proved by applying Core's Hoare r
 Everything the tactic of step 1 will automate is written out once here. Expressions are
 evaluated denotationally, so the values of variables are semantic values and the
 evaluation lemmas of `Strata.Languages.Core.IntEvalProps`, `BoolEvalProps` and
-`StrataBoole.HoareLift` turn each rule's goal into a fact about integers.
+`StrataBoole.HoareLogic.HoareLift` turn each rule's goal into a fact about integers.
 -/
 
 open Strata Lambda Core HoareLift

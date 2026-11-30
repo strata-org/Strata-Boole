@@ -1293,7 +1293,7 @@ private def translateProcedureDecl
   return [.proc {
     header := { name := mkIdent n, typeArgs := tys, inputs := allInputs, outputs := allOutputs }
     spec := spec
-    body := .structured body isOpaque
+    body := if body?.isSome then .structured body isOpaque else .abstract
   } .empty]
 
 private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List Core.Decl) := do

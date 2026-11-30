@@ -85,13 +85,13 @@ build, on a stable target.
      facts their axioms give in every model, and that the factory of any procedure
      resolves the built-ins as `Core.Factory` does (strata-org/Strata#1506); `div` and
      `mod` at a non-zero divisor (strata-org/Strata#1507).
-   - In `StrataBoole/HoareLift.lean`, until Strata has them: the Boolean of an integer
+   - In `StrataBoole/HoareLogic/HoareLift.lean`, until Strata has them: the Boolean of an integer
      equality, reading a variable of the store inside a denotation, and a function as its
      body from a factory lookup.
    - The `bv` operators and conversions and `Map` follow when a program needs them.
 
    Lifting a clause takes five steps, done by hand once in
-   `StrataBooleTest/hoare_lift_forall.lean` for a quantified clause of the shape
+   `StrataBooleTest/HoareLogic/hoare_lift_forall.lean` for a quantified clause of the shape
    `dalek_sum_of_slice` has:
    1. evaluation to `true` is the denotation being `true`
       (`LExpr.denoteEval_eq_ofBool_iff`);
@@ -230,18 +230,40 @@ kernel checks that proof for each program.
 
 ## Status
 
-- `max2` is proved against Strata's triple by hand (`StrataBooleTest/hoare_max2.lean`):
+- Everything this document describes is in `StrataBoole/HoareLogic/`, with its tests in
+  `StrataBooleTest/HoareLogic/`.
+- Steps 1 to 3 are automated for integer programs. `boole_prove pgm proc`
+  (`StrataBoole/HoareLogic/Pipeline.lean`) proves `Procedure.contractTriple` for a
+  procedure of a Boole program with `hoare_contract`, `hoare_vcs`, `hoare_lift` and `omega`
+  or `grind`. The milestone is reached: `max2` and the counting loop of `demo.lean`
+  (`StrataBooleTest/HoareLogic/demo_pipeline.lean`).
+- `hoare_contract` and `hoare_vcs` apply weakest-precondition rules proved from Strata's,
+  `if *` and `while *` included (`StrataBoole/HoareLogic/Hoare/`), and leave one goal per
+  `assert`, invariant and `ensures`, named after its clause.
+- `hoare_lift` (`StrataBoole/HoareLogic/Hoare/Lift/`) lifts the `int` and `bool`
+  built-ins, `==`, `if … then … else` and `∀`/`∃` over `int` to Lean propositions. A value
+  of any other type and an operator without a Lean counterpart are read in the model, and
+  the goal is then generalized over the model, so they end as type and function variables.
+  The axioms and the function definitions declared before the procedure are hypotheses.
+- Also covered: `exit` at the end of its block, `call` of a procedure without a body,
+  `bool` parameters, `bv` literals.
+- `sum_of_slice` of the dalek benchmark is proved
+  (`StrataBooleTest/HoareLogic/dalek_lift.lean`), its goals closed by lean-smt's `smt`.
+  `Scalar_add` is declared without a body there, which lowers to an abstract procedure:
+  its contract is trusted.
+- Not covered yet: `call` of a procedure with a body, `inout` arguments of a call, loop
+  measures, the `bv` operators, `choose`.
+- `max2` is proved against Strata's triple by hand (`StrataBooleTest/HoareLogic/hoare_max2.lean`):
   `contractTriple_of_core_typed`, then `block`, `block`, `ite` and `set`, side conditions
   by `native_decide`, operators lifted with Strata's lemmas (`IntEvalProps`,
-  `BoolEvalProps`) and `StrataBoole/HoareLift.lean`. It is the specification of the tactic for straight-line
-  bodies with `if`. The tactic is not started; `Deep/` has one against its own semantics,
-  with `max2` and a counting loop.
+  `BoolEvalProps`) and `StrataBoole/HoareLogic/HoareLift.lean`. It is the specification of the tactic for straight-line
+  bodies with `if`.
 - What the hand proof settled: under the module system, facts about factory entries need
   `import all` and `simp`, not `rfl`. Typing derivations no longer have to be written:
   Strata's lemmas take the evaluation of the subterms.
 - Risk: discharging the side conditions is the bulk of step 1. Strata's hand proof of a
   two-branch `if` is some 25 lines, its call test some 1400 lines for three procedures.
-- `StrataBooleTest/generic_datatypes.lean` is a first prototype of the carrier.
+- `StrataBooleTest/HoareLogic/generic_datatypes.lean` is a first prototype of the carrier.
 
 ## Strata changes for this route
 

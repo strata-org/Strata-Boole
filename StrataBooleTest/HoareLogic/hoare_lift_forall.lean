@@ -5,7 +5,7 @@
 -/
 module
 
-public import StrataBoole.HoareLift
+public import StrataBoole.HoareLogic.HoareLift
 public import Strata.Languages.Core.SeqEvalProps
 public import Strata.DL.Lambda.LExprDenoteEvalProps
 import all Strata.DL.Lambda.Denote.LExprDenote
