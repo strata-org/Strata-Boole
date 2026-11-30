@@ -105,7 +105,7 @@ theorem blockInitEnvWF_of_ite_then_nondet {params : InitEnvWFParams}
     h.reservedFresh
     (fun l hl => h.exitsNotReserved l
       (by rw [Imperative.Stmt.labels]; exact List.mem_append.mpr (Or.inl hl)))
-    hdu.1.2 h.factoryDeclared
+    hdu.1.2 h.factoryDeclared h.runtimeFactoryDeclared
     (fun ty hty => h.initTypesInhabited ty
       (by simp only [Imperative.Stmt.initTypes]; exact List.mem_append.mpr (Or.inl hty)))
     (by
@@ -130,7 +130,7 @@ theorem blockInitEnvWF_of_ite_else_nondet {params : InitEnvWFParams}
     h.reservedFresh
     (fun l hl => h.exitsNotReserved l
       (by rw [Imperative.Stmt.labels]; exact List.mem_append.mpr (Or.inr hl)))
-    hdu.2 h.factoryDeclared
+    hdu.2 h.factoryDeclared h.runtimeFactoryDeclared
     (fun ty hty => h.initTypesInhabited ty
       (by simp only [Imperative.Stmt.initTypes]; exact List.mem_append.mpr (Or.inr hty)))
     (by
@@ -153,7 +153,7 @@ theorem blockInitEnvWF_of_loop_body_nondet {params : InitEnvWFParams}
   exact BlockInitEnvWF.of_defUseOk h.toWellFormedSemanticEval h.storeWellDefined hdefs hdnr
     h.reservedFresh
     (fun l hl => h.exitsNotReserved l (by rw [Imperative.Stmt.labels]; exact hl))
-    hdu.2 h.factoryDeclared
+    hdu.2 h.factoryDeclared h.runtimeFactoryDeclared
     (fun ty hty => h.initTypesInhabited ty (by simp only [Imperative.Stmt.initTypes]; exact hty))
     (by
       obtain ⟨Γ, hσ, hw⟩ := h.fvarTypesOk
@@ -202,7 +202,7 @@ theorem initEnvWF_loop_iterateE_nondet {params : InitEnvWFParams}
     · exact absurd hx (by simp)
   refine InitEnvWF.of_defUseOk (hfac ▸ h.toWellFormedSemanticEval) hproj (fun n hn => ?_)
     h.definedVarsNotReserved (fun n hn => ?_) h.exitsNotReserved ?_ h.factoryDeclared
-    (hfac ▸ h.initTypesInhabited) ?_ h.measuresTyped
+    (hfac ▸ h.runtimeFactoryDeclared) (hfac ▸ h.initTypesInhabited) ?_ h.measuresTyped
   · have hdef := h.defsUndefined n hn
     show (Imperative.projectStore ρ.store ρ_inner.store n).isNone
     rw [Option.isNone_iff_eq_none] at hdef ⊢

@@ -448,7 +448,7 @@ theorem denote_and (hfac : f.factory = Core.Factory)
       = (toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
         && toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
-    (HoareLift.boolAnd_opInterp_of_lookup f.model (hfac ▸ HoareLift.coreFactory_boolAnd) _ _)
+    (Core.boolAnd_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolAnd) _ _)
 
 theorem denote_or (hfac : f.factory = Core.Factory)
     (h₁ : LExpr.HasTypeA Δ e₁ tBool) (h₂ : LExpr.HasTypeA Δ e₂ tBool)
@@ -461,7 +461,7 @@ theorem denote_or (hfac : f.factory = Core.Factory)
       = (toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
         || toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
-    (HoareLift.boolOr_opInterp_of_lookup f.model (hfac ▸ HoareLift.coreFactory_boolOr) _ _)
+    (Core.boolOr_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolOr) _ _)
 
 theorem denote_implies (hfac : f.factory = Core.Factory)
     (h₁ : LExpr.HasTypeA Δ e₁ tBool) (h₂ : LExpr.HasTypeA Δ e₂ tBool)

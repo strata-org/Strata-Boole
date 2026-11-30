@@ -379,7 +379,7 @@ theorem eval_and {p q : Bool} (hfac : f.factory = Core.Factory)
       (.app m (.app m' (.op m'' ⟨"Bool.And", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) x) y) =
       some (boolVal f (p && q)) :=
   Core.eval_app2_op "Bool.And" (c := .bool) rfl rfl rfl hx hy
-    (HoareLift.boolAnd_opInterp_of_lookup f.model (hfac ▸ HoareLift.coreFactory_boolAnd) p q)
+    (Core.boolAnd_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolAnd) p q)
 
 theorem eval_or {p q : Bool} (hfac : f.factory = Core.Factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))
@@ -388,7 +388,7 @@ theorem eval_or {p q : Bool} (hfac : f.factory = Core.Factory)
       (.app m (.app m' (.op m'' ⟨"Bool.Or", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) x) y) =
       some (boolVal f (p || q)) :=
   Core.eval_app2_op "Bool.Or" (c := .bool) rfl rfl rfl hx hy
-    (HoareLift.boolOr_opInterp_of_lookup f.model (hfac ▸ HoareLift.coreFactory_boolOr) p q)
+    (Core.boolOr_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolOr) p q)
 
 theorem eval_implies {p q : Bool} (hfac : f.factory = Core.Factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))

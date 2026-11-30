@@ -57,20 +57,22 @@ Every admitted entry has a store of values of its runtime factory (`of_storeWF_p
 runtime factory may be fixed because the triple quantifies over the entries
 (`of_forall_entryFactory`). -/
 theorem contract_intro (p : Core.Program) (params : InitEnvWFParams) (procName : String)
-    (proc : Core.Procedure) (bss : Core.Statements)
+    (proc : Core.Procedure) (bss : Core.Statements) {opq : Bool}
     (hproc : p.findProcByString? procName = some proc)
-    (hbody : proc.body = .structured bss)
+    (hbody : proc.body = .structured bss opq)
     (hchecksTyped : Procedure.contractChecksTyped proc)
     (hfuns : (p.declsBeforeProcedure procName).all fun d =>
       match d with
       | .func _ _ | .recFuncBlock _ _ => false
+      | .type (.data _) _ => false
       | _ => true)
     (h : ∀ F : Core.Expression.Factory, Triple p.findProcByString? params
       (entryPre proc F) [Imperative.Stmt.block "" bss #[]]
-      (Procedure.contractPost Core.Factory proc)) :
+      (Procedure.contractPost Core.Factory proc))
+    (hmono : proc.header.typeArgs = [] := by first | rfl | decide) :
     Procedure.contractTriple p params procName := by
   refine Procedure.contractTriple_of_core_typed p params procName proc bss hproc hbody
-    hchecksTyped ?_
+    hchecksTyped ?_ hmono
   rw [Core.Program.factoryBeforeProcedure_eq_core_of_noFunctions hfuns]
   refine Core.Logic.Hoare.of_storeWF_pre _ params
     (Core.Logic.Hoare.of_forall_entryFactory _ params fun F => ?_)

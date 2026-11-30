@@ -239,7 +239,7 @@ example : sum_to_ast.spec.postconditions.toList.length = 1 := rfl
 
 /-- The lowering wraps the body in a block named after the procedure. -/
 example : (match sum_to_ast.body with
-    | .structured [.block "sum_to" _ _] => true
+    | .structured [.block "sum_to" _ _] _ => true
     | _ => false) = true := by
   decide
 

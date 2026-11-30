@@ -666,7 +666,7 @@ elab "hoare_open_pre" : tactic => withMainContext do
   let hin := mkIdent `hin
   let hΓ := mkIdent `hΓ
   evalTactic (← `(tactic| (
-    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident⟩, $hwf:ident, $hF:ident⟩ := $hpre:ident
+    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, -⟩, $hwf:ident, $hF:ident⟩ := $hpre:ident
     have $hΓ:ident := Strata.Hoare.inputs_typed $hwf:ident $hin:ident
     rcases $ρ:ident with ⟨$σ₀:ident, $f:ident⟩
     dsimp only at $hF:ident

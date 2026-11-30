@@ -439,9 +439,9 @@ partial def coreCommand : DelabM (TSyntax `core_stmt) := do
   let embed : DelabM (TSyntax `core_stmt) := do `(core_stmt| ⦃$(← withOptionAtCurrPos `pp.core false delab)⦄)
   if e.isAppOfArity ``Imperative.CmdExt.cmd 2 then
     withNaryArg 1 coreCmd
-  else if e.isAppOfArity ``Imperative.CmdExt.call 4 then
+  else if e.isAppOfArity ``Imperative.CmdExt.call 5 then
     let some p := strLit? (e.getArg! 1) | embed
-    let some args ← withNaryArg 2 (listLit? callArg) | embed
+    let some args ← withNaryArg 3 (listLit? callArg) | embed
     annot (← `(core_stmt| call $(nameIdent p)($args,*)))
   else embed
 where
@@ -539,7 +539,7 @@ def coreProc : DelabM (TSyntax `core_proc) := do
   let some posts ← withNaryArg 6 (withNaryArg 2 (listLit? (clause true))) | failure
   let some clauses := (pres ++ posts).mapM id | failure
   let body := (e.getArg! 7).consumeMData
-  guard (body.isAppOfArity ``Imperative.Body.structured 3)
+  guard (body.isAppOfArity ``Imperative.Body.structured 4)
   let some ss ← withNaryArg 7 (withNaryArg 2 (listLit? coreStmt)) | failure
   `(core_proc| procedure $(nameIdent name)($params,*) spec { $[$clauses;]* } { $ss;* })
 

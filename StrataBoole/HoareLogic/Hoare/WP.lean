@@ -56,9 +56,9 @@ theorem vc_entry {P Pre Q : Pred} {ss : Core.Statements}
 theorem exists_pre {α : Sort _} {P : α → Pred} {ss : Core.Statements} {Q : Pred}
     (h : ∀ a, Triple π params (P a) ss Q (factory := factory)) :
     Triple π params (fun ρ => ∃ a, P a ρ) ss Q (factory := factory) := by
-  intro ρ₀ ρ' trace hpre hinit hrun
+  intro ρ₀ hpre hinit
   obtain ⟨a, ha⟩ := hpre
-  exact h a ρ₀ ρ' trace ha hinit hrun
+  exact h a ρ₀ ha hinit
 
 /-- A closed fact survives any statement list. -/
 theorem frame_const {Pre Post : Pred} {ss : Core.Statements} (C : Prop)
@@ -373,7 +373,7 @@ theorem while_wp_frame (I : Pred) {guard : Core.Expression.Expr}
       (P := Core.Expression) (CmdT := Core.Command) [] body) :
     Triple π params (wpLoop D M I guard B Q) [.loop (.det guard) measure inv body md] Q
       (factory := factory) := by
-  intro ρ₀ ρ' trace hpre hinit hrun
+  intro ρ₀ hpre hinit
   obtain ⟨hI, hstep, hexit⟩ := hpre
   have hJ : ∀ ρ : Imperative.Env Core.Expression,
       wpProj D (fun ρ => I ρ ∧ agreeExcept M ρ.store ρ₀.store) ρ →
@@ -385,7 +385,7 @@ theorem while_wp_frame (I : Pred) {guard : Core.Expression.Expr}
     (fun ρ => I ρ ∧ agreeExcept M ρ.store ρ₀.store) D hD (hbody ρ₀.store)
     (fun ρ hρ hg => hstep ρ (hJ ρ hρ).2 (hJ ρ hρ).1 hg)
     (fun ρ hρ hg => hexit ρ (hJ ρ hρ).2 (hJ ρ hρ).1 hg) hcov
-  exact h ρ₀ ρ' trace (And.intro hI (agreeExcept_dropVars hDM ρ₀.store)) hinit hrun
+  exact h ρ₀ (And.intro hI (agreeExcept_dropVars hDM ρ₀.store)) hinit
 
 /-! ## Nondeterministic branches and loops, and `cover`
 
@@ -458,7 +458,7 @@ theorem while_nondet_wp_frame (I : Pred) {measure : Option Core.Expression.Expr}
       (P := Core.Expression) (CmdT := Core.Command) [] body) :
     Triple π params (wpLoopN D M I B Q) [.loop .nondet measure inv body md] Q
       (factory := factory) := by
-  intro ρ₀ ρ' trace hpre hinit hrun
+  intro ρ₀ hpre hinit
   obtain ⟨hI, hstep, hexit⟩ := hpre
   have hJ : ∀ ρ : Imperative.Env Core.Expression,
       wpProj D (fun ρ => I ρ ∧ agreeExcept M ρ.store ρ₀.store) ρ →
@@ -471,7 +471,7 @@ theorem while_nondet_wp_frame (I : Pred) {measure : Option Core.Expression.Expr}
     (wpProj D (fun ρ => I ρ ∧ agreeExcept M ρ.store ρ₀.store)) (hbody ρ₀.store)
     (fun ρ hρ => hstep ρ (hJ ρ hρ).2 (hJ ρ hρ).1)
     (fun ρ hρ => hexit ρ (hJ ρ hρ).2 (hJ ρ hρ).1) hcov (postWF_proj hD _)
-  exact h ρ₀ ρ' trace (And.intro hI (agreeExcept_dropVars hDM ρ₀.store)) hinit hrun
+  exact h ρ₀ (And.intro hI (agreeExcept_dropVars hDM ρ₀.store)) hinit
 
 end Strata.Hoare
 

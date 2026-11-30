@@ -88,6 +88,8 @@ partial def monoTyE : Lambda.LMonoTy → Lean.Expr
     mkApp2 (mkConst ``Lambda.LMonoTy.tcons) (toExpr n) (mkList monoTyTy (args.map monoTyE))
   | .bitvec n => mkApp (mkConst ``Lambda.LMonoTy.bitvec) (toExpr n)
 
+def lTyTy : Lean.Expr := mkConst ``Lambda.LTy
+
 def lTyE : Lambda.LTy → Lean.Expr
   | .forAll vs ty =>
     mkApp2 (mkConst ``Lambda.LTy.forAll) (mkList stringTy (vs.map toExpr)) (monoTyE ty)
@@ -163,8 +165,9 @@ def callArgE (c : Ctx) : Imperative.CallArg Core.Expression → Lean.Expr
 
 def commandE (c : Ctx) : Core.Command → Lean.Expr
   | .cmd k => mkApp2 (mkConst ``Imperative.CmdExt.cmd [Level.one]) c.P (cmdE c k)
-  | .call p args _ =>
-    mkApp4 (mkConst ``Imperative.CmdExt.call [Level.one]) c.P (toExpr p)
+  | .call p tys args _ =>
+    mkApp5 (mkConst ``Imperative.CmdExt.call [Level.one]) c.P (toExpr p)
+      (mkOption (mkApp (mkConst ``List [Level.zero]) lTyTy) (tys.map fun ts => mkList lTyTy (ts.map lTyE)))
       (mkList (mkApp (mkConst ``Imperative.CallArg [Level.one]) c.P) (args.map (callArgE c))) (mdE c)
 
 mutual
@@ -210,14 +213,14 @@ def headerE (h : Core.Procedure.Header) : Lean.Expr :=
     (mkList stringTy (h.lemmas.map toExpr))
 
 def procedureE (c : Ctx) (p : Core.Procedure) : MetaM Lean.Expr := do
-  let ss ← match p.body with
-    | .structured ss => pure ss
-    | .cfg _ => throwError "core_reflect: procedure {p.header.name.name} has a CFG body"
-  let body ← match stmtsE c ss with
-    | .ok e => pure e
-    | .error msg => throwError "core_reflect: procedure {p.header.name.name}: {msg}"
-  mkAppM ``Imperative.Procedure.mk
-    #[headerE p.header, specE c p.spec, mkApp3 (mkConst ``Imperative.Body.structured [Level.one]) c.P c.C body]
+  let body ← match p.body with
+    | .structured ss opq =>
+      match stmtsE c ss with
+      | .ok e => pure (mkApp4 (mkConst ``Imperative.Body.structured [Level.one]) c.P c.C e (toExpr opq))
+      | .error msg => throwError "core_reflect: procedure {p.header.name.name}: {msg}"
+    | .cfg _ _ => throwError "core_reflect: procedure {p.header.name.name} has a CFG body"
+    | .abstract => pure (mkApp2 (mkConst ``Imperative.Body.abstract [Level.one]) c.P c.C)
+  mkAppM ``Imperative.Procedure.mk #[headerE p.header, specE c p.spec, body]
 
 /-! ## The command -/
 

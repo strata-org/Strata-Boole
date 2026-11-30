@@ -133,7 +133,8 @@ instance : ToExpr (CallArg Core.Expression) where
 instance : ToExpr Core.Command where
   toExpr
     | .cmd c => mkApp2 (mkConst ``CmdExt.cmd [Level.one]) pureExprE (toExpr c)
-    | .call n args md => mkApp4 (mkConst ``CmdExt.call [Level.one]) pureExprE (toExpr n) (toExpr args) (mdE md)
+    | .call n tys args md =>
+      mkApp5 (mkConst ``CmdExt.call [Level.one]) pureExprE (toExpr n) (toExpr tys) (toExpr args) (mdE md)
   toTypeExpr := cmdE
 
 mutual
@@ -172,10 +173,12 @@ instance : ToExpr (Spec Core.Expression) where
 
 /-! ## Procedures -/
 
-/-- A procedure body. Only structured bodies are supported; the lowering never produces a CFG. -/
+/-- A procedure body: structured, or absent. The lowering never produces a CFG. -/
 def bodyE : Core.Procedure.Body → MetaM Expr
-  | .structured ss => pure (mkApp3 (mkConst ``Body.structured [Level.one]) pureExprE cmdE (stmtsE ss))
-  | .cfg _ => throwError "boole_reflect: a procedure body given as a CFG cannot be reflected"
+  | .structured ss opq =>
+    pure (mkApp4 (mkConst ``Body.structured [Level.one]) pureExprE cmdE (stmtsE ss) (toExpr opq))
+  | .cfg _ _ => throwError "boole_reflect: a procedure body given as a CFG cannot be reflected"
+  | .abstract => pure (mkApp2 (mkConst ``Body.abstract [Level.one]) pureExprE cmdE)
 
 /-- The procedure `p` as a closed term of type `Core.Procedure`. -/
 def procedureE (p : Core.Procedure) : MetaM Expr := do
@@ -234,7 +237,8 @@ def declE : Core.Decl → MetaM Expr
 /-- The program `p` as a closed term of type `Core.Program`. -/
 def programE (p : Core.Program) : MetaM Expr := do
   let ds ← p.decls.mapM declE
-  return mkApp (mkConst ``Core.Program.mk) (← mkListLit (mkConst ``Core.Decl) ds)
+  return mkApp2 (mkConst ``Core.Program.mk) (← mkListLit (mkConst ``Core.Decl) ds)
+    (toExpr p.usedIdentPrefixes)
 
 /-- Add `name : Core.Program := p` to the environment. -/
 def addProgramAst (name : Name) (p : Core.Program) : MetaM Unit := do
