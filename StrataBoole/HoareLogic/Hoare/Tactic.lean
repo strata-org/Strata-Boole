@@ -1277,11 +1277,13 @@ call asks is left as goals: one per `requires` of the callee, read at the frame,
 of the callee's formals. The goal that continues is `Q` at the store the call exits with: the
 callee's exit store agrees with the frame outside the outputs (`hagree`), each output holds a
 value named after the variable it is written to, and each `ensures` of the callee is a
-hypothesis `h<label>`. -/
+hypothesis `h<label>`. Every goal keeps the tag of the goal that was opened. -/
 elab "hoare_open_call" : tactic => withMainContext do
   let t := (← instantiateMVars (← getMainTarget)).consumeMData
   unless t.isAppOfArity ``Strata.Hoare.wpCallArgs 12 do
     throwError "hoare: not the condition of a call{indentExpr t}"
+  -- the goals the call leaves keep the name of this one, which holds the path to the call
+  let tag ← (← getMainGoal).getTag
   let args := t.getAppArgs
   let proc := args[3]!
   let procStx ← Term.exprToSyntax proc
@@ -1361,6 +1363,7 @@ elab "hoare_open_call" : tactic => withMainContext do
     setGoals [g]
     evalTactic (← `(tactic| try clear $hQk:ident $Qk:ident))
     side := side ++ (← getGoals)
+  for g in side ++ cont do g.setTag tag
   setGoals (side ++ cont)
 
 /-- Open a loop obligation, a goal `stepObligation …` or `exitObligation …` at the entry
