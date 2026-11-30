@@ -204,9 +204,9 @@ hguard : x ≥ y
 boole_prove demoPgm max2Wrong
 
 /--
-error: hoare: no rule for the statement
+error: hoare: no rule for the call
   ⟦call max2(x, x, out r)⟧
-Supported: var, :=, havoc, assert, assume, cover, exit, if, if *, { }, while, while *.
+Supported: a call of a procedure without a body and without `inout` parameters, with no function or datatype declared between it and the caller.
 -/
 #guard_msgs in
 boole_prove demoPgm caller
