@@ -99,6 +99,24 @@ for the branches of an `if`, `step.<label>` for an invariant the body of a loop 
 `exit.<label>` for a condition after a loop, `<label>` alone for a condition on the straight path
 from the entry. -/
 
+/-- The kinds of clause the lowering labels itself when the program writes no label. -/
+def generatedLabelKinds : List String :=
+  ["requires", "ensures", "assert", "assume", "cover", "axiom", "lemma"]
+
+/-- The label of a clause as a name. The lowering labels a clause written without a label
+`<kind>_<counter>_<offset>`, with the kind after the procedure's name for a `requires` or an
+`ensures`; `<offset>` is the position of the clause in the source text. The name drops the
+offset, which the counter makes redundant, so that it does not change with the text before the
+clause. A written label is its own name. -/
+def clauseName (label : String) : String :=
+  let digits (s : String) : Bool := !s.isEmpty && s.all Char.isDigit
+  match (label.splitOn "_").reverse with
+  | offset :: counter :: kind :: front =>
+    if digits offset && digits counter && generatedLabelKinds.contains kind then
+      "_".intercalate (front.reverse ++ [kind, counter])
+    else label
+  | _ => label
+
 /-- The components of a goal's tag that describe the path to it: the branch of an `if` (`then`
 and `else`, also as the rule premises `ifTrue` and `ifFalse`) and the obligation of a loop
 (`step`, `exit`). -/

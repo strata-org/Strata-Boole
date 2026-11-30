@@ -739,7 +739,7 @@ elab "hoare_requires" : tactic => withMainContext do
   let elems ← listElems pres
   for e in elems, i in List.range elems.length do
     let (label, _) ← withMainContext (pairElems e)
-    let hId := mkIdent (Name.mkSimple ("h" ++ (← strLit label)))
+    let hId := mkIdent (Name.mkSimple ("h" ++ clauseName (← strLit label)))
     let mem ← memProof i
     evalTactic (← `(tactic| have $hId:ident :=
       Strata.Hoare.requires_eval $hreq:ident $hfac:ident $mem))
@@ -763,7 +763,8 @@ elab "hoare_invariants" : tactic => withMainContext do
   for e in elems, i in List.range elems.length do
     let (label, _) ← withMainContext (pairElems e)
     let label ← strLit label
-    let hId := mkIdent (Name.mkSimple (if label.isEmpty then s!"hinv_{i + 1}" else "h" ++ label))
+    let hId := mkIdent (Name.mkSimple
+      (if label.isEmpty then s!"hinv_{i + 1}" else "h" ++ clauseName label))
     let mem ← memProof i
     evalTactic (← `(tactic| have $hId:ident :=
       Strata.Hoare.clause_eval ($hinvs:ident _ $mem) rfl))
@@ -795,7 +796,7 @@ elab "hoare_assume" : tactic => do
           k := k + 1
           pure s!"hassume_{k}"
         else
-          pure ("h" ++ l)
+          pure ("h" ++ clauseName l)
       | none =>
         k := k + 1
         pure s!"hassume_{k}"
@@ -923,7 +924,7 @@ elab "hoare_axioms" : tactic => withMainContext do
     let (``Core.Decl.ax, #[a, _]) := d.getAppFnArgs | continue
     let a ← whnf a
     let (``Core.Axiom.mk, #[name, _]) := a.getAppFnArgs | continue
-    let hId := mkIdent (Name.mkSimple (← strLit name))
+    let hId := mkIdent (Name.mkSimple (clauseName (← strLit name)))
     let mem ← memProof i
     evalTactic (← `(tactic| (
       have $hId:ident := Core.Specification.AxiomsBeforeProcedureDecl.eval_of_mem $hax:ident $mem
@@ -1344,7 +1345,7 @@ elab "hoare_open_call" : tactic => withMainContext do
     listElems (← Term.elabTerm (← `(($procStx).spec.postconditions.toList)) none)
   for e in posts, i in List.range posts.length do
     let (label, _) ← withMainContext (pairElems e)
-    let hId := mkIdent (Name.mkSimple ("h" ++ (← strLit label)))
+    let hId := mkIdent (Name.mkSimple ("h" ++ clauseName (← strLit label)))
     let mem ← memProof i
     evalTactic (← `(tactic| try (
       have $hId:ident := Strata.Hoare.ensures_eval $hpostE:ident $hfac:ident $mem rfl
@@ -1469,7 +1470,7 @@ elab "hoare_tag_clauses" : tactic => do
     let ty ← instantiateMVars (← g.getType)
     let label ← match goalLabel? ty with
       | some "" => k := k + 1; pure (some s!"inv_{k}")
-      | l => pure l
+      | l => pure (l.map clauseName)
     setGoals [g]
     tagClause label
   setGoals gs
