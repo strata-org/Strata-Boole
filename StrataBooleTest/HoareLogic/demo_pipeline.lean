@@ -206,7 +206,7 @@ boole_prove demoPgm max2Wrong
 /--
 error: hoare: no rule for the statement
   ⟦call max2(x, x, out r)⟧
-Supported: var, :=, havoc, assert, assume, cover, if, if *, { }, while, while *.
+Supported: var, :=, havoc, assert, assume, cover, exit, if, if *, { }, while, while *.
 -/
 #guard_msgs in
 boole_prove demoPgm caller

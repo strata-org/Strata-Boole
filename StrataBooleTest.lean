@@ -77,6 +77,7 @@ import StrataBooleTest.HoareLogic.hoare_quant_core
 import StrataBooleTest.HoareLogic.hoare_havoc_core
 import StrataBooleTest.HoareLogic.hoare_nondet_core
 import StrataBooleTest.HoareLogic.boole_globals
+import StrataBooleTest.HoareLogic.boole_exit
 import StrataBooleTest.HoareLogic.demo_pipeline
 import StrataBooleTest.option_native
 import StrataBooleTest.pair_native

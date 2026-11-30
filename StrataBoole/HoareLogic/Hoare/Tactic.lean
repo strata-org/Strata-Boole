@@ -242,9 +242,9 @@ elab "hoare_ite" : tactic => withMainContext do
 
 /-! ## The driver -/
 
-/-- Fail with the statement at the head of a `Triple` goal that no rule applied to. After the
-driver has run to a fixpoint, such a goal is a statement outside the fragment (`call`, `exit`,
-…): say so, instead of leaving a goal the user would read as a failed condition. -/
+/-- Fail with the statement at the head of a `Triple` goal that no rule applied to, or with the
+statement an `exit` escapes from when others follow it. After the driver has run to a fixpoint,
+such a goal is a statement outside the fragment (`call`, …): say so, instead of leaving a goal the user would read as a failed condition. -/
 elab "hoare_check_supported" : tactic => do
   for g in ← getGoals do
     g.withContext do
@@ -253,7 +253,12 @@ elab "hoare_check_supported" : tactic => do
         let ss ← whnf (ty.getArg! 3)
         if ss.isAppOfArity ``List.cons 3 then
           throwError "hoare: no rule for the statement{indentExpr (ss.getArg! 1)}\n\
-            Supported: var, :=, havoc, assert, assume, cover, if, if *, \{ }, while, while *."
+            Supported: var, :=, havoc, assert, assume, cover, exit, if, if *, \{ }, while, \
+            while *."
+      else if let some t := ty.find? (·.isAppOf ``Imperative.Block.exitsCoveredByBlocks) then
+        throwError "hoare: an `exit` leaves a statement that others follow\
+          {indentExpr t.getAppArgs.back!}\n\
+          Supported: an `exit` at the end of the block it leaves."
 
 /-- Apply the `wp`-form rules until only the entry implication and the loop obligations are
 left. A block, a branch or a loop body that declares variables gets the projected form of its
@@ -269,6 +274,7 @@ macro_rules
       | apply Strata.Hoare.assert_wp
       | apply Strata.Hoare.assume_wp
       | apply Strata.Hoare.cover_wp
+      | apply Strata.Hoare.exit_wp
       | hoare_ite
       | hoare_block
       | hoare_loop

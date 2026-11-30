@@ -86,6 +86,13 @@ theorem seq_cons {s s' : Core.Statement} {ss : Core.Statements} {Pre Mid Post : 
     Triple π params Pre (s :: s' :: ss) Post (factory := factory) :=
   Core.Logic.Hoare.seq π params h₁ h₂ hnoesc
 
+/-- An `exit` ends the statement list where it stands: the postcondition is asked at the `exit`,
+and the statements after it are not run. The enclosing block catches it. -/
+theorem exit_wp (Q : Pred) (l : String) (md : Imperative.MetaData Core.Expression)
+    (ss : Core.Statements) :
+    Triple π params Q (.exit l md :: ss) Q (factory := factory) :=
+  Core.Logic.Hoare.exit_cons π params Q
+
 /-- Weakest precondition of `x := e`, read off the premise of the `set` rule. -/
 @[expose] def wpSet (Q : Pred) (x : Core.Expression.Ident) (e : Core.Expression.Expr) : Pred :=
   fun ρ => ∀ σ' v, Core.Expression.eval ρ.factory ρ.store e = some v →
