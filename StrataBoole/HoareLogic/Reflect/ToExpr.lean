@@ -7,7 +7,7 @@ import StrataBoole.Verify
 
 /-! # Reflection: a type-checked Core procedure as a Lean term
 
-`shallow_reflect` obtains the Core program by *running* `Strata.Boole.typeCheck` at elaboration
+`boole_reflect` obtains the Core program by *running* `Strata.Boole.typeCheck` at elaboration
 time. That result is a value in the elaborator's memory, not a term the kernel can compute
 with: the lowering is built from `partial` definitions, so `typeCheck p` never reduces. To
 state and prove anything about the program, each procedure is turned back into a closed term
@@ -30,6 +30,7 @@ namespace Strata.Reflect
 deriving instance ToExpr for Lambda.QuantifierKind
 deriving instance ToExpr for Lambda.LMonoTy
 deriving instance ToExpr for Lambda.LTy
+deriving instance ToExpr for Lambda.LSort
 deriving instance ToExpr for Lambda.LConst
 deriving instance ToExpr for Lambda.Identifier
 deriving instance ToExpr for Imperative.CheckAttr
@@ -39,6 +40,7 @@ deriving instance ToExpr for Strata.SynthesizedOrigin
 deriving instance ToExpr for Strata.Uri
 deriving instance ToExpr for StrataDDM.SourceRange
 deriving instance ToExpr for Strata.Provenance
+deriving instance ToExpr for ExprSourceLoc
 
 /-- `ListMap` is a definition, not an abbreviation, so the `List` instance is not found
 through it. -/
@@ -58,25 +60,27 @@ def cmdE : Expr := mkConst ``Core.Command
 /-- `Core.CoreLParams.mono : LExprParamsT`, the parameters of Core's `LExpr`. -/
 def lparamsE : Expr := mkApp (mkConst ``Lambda.LExprParams.mono) (mkConst ``Core.CoreLParams)
 
-/-- Metadata on Core expressions is `Unit`. -/
-def unitE (u : Unit) : Expr := toExpr u
+/-- The source location of an expression. `Core.valueLoc`, the location every expression has
+once its locations are erased, is written as that constant, which keeps the terms small. -/
+def locE (m : Core.ExpressionMetadata) : Expr :=
+  if m = Core.valueLoc then mkConst ``Core.valueLoc else toExpr m
 
 /-- Core identifiers (`Lambda.Identifier Unit`). -/
 def identE (x : Core.CoreIdent) : Expr := toExpr x
 
 /-- Expressions. -/
 def exprE : Core.Expression.Expr → Expr
-  | .const m c => mkApp3 (mkConst ``LExpr.const) lparamsE (unitE m) (toExpr c)
-  | .op m o ty => mkApp4 (mkConst ``LExpr.op) lparamsE (unitE m) (identE o) (toExpr ty)
-  | .bvar m i => mkApp3 (mkConst ``LExpr.bvar) lparamsE (unitE m) (toExpr i)
-  | .fvar m x ty => mkApp4 (mkConst ``LExpr.fvar) lparamsE (unitE m) (identE x) (toExpr ty)
-  | .abs m n ty e => mkApp5 (mkConst ``LExpr.abs) lparamsE (unitE m) (toExpr n) (toExpr ty) (exprE e)
+  | .const m c => mkApp3 (mkConst ``LExpr.const) lparamsE (locE m) (toExpr c)
+  | .op m o ty => mkApp4 (mkConst ``LExpr.op) lparamsE (locE m) (identE o) (toExpr ty)
+  | .bvar m i => mkApp3 (mkConst ``LExpr.bvar) lparamsE (locE m) (toExpr i)
+  | .fvar m x ty => mkApp4 (mkConst ``LExpr.fvar) lparamsE (locE m) (identE x) (toExpr ty)
+  | .abs m n ty e => mkApp5 (mkConst ``LExpr.abs) lparamsE (locE m) (toExpr n) (toExpr ty) (exprE e)
   | .quant m k n ty tr e =>
-    mkApp7 (mkConst ``LExpr.quant) lparamsE (unitE m) (toExpr k) (toExpr n) (toExpr ty) (exprE tr)
+    mkApp7 (mkConst ``LExpr.quant) lparamsE (locE m) (toExpr k) (toExpr n) (toExpr ty) (exprE tr)
       (exprE e)
-  | .app m f a => mkApp4 (mkConst ``LExpr.app) lparamsE (unitE m) (exprE f) (exprE a)
-  | .ite m c t e => mkApp5 (mkConst ``LExpr.ite) lparamsE (unitE m) (exprE c) (exprE t) (exprE e)
-  | .eq m a b => mkApp4 (mkConst ``LExpr.eq) lparamsE (unitE m) (exprE a) (exprE b)
+  | .app m f a => mkApp4 (mkConst ``LExpr.app) lparamsE (locE m) (exprE f) (exprE a)
+  | .ite m c t e => mkApp5 (mkConst ``LExpr.ite) lparamsE (locE m) (exprE c) (exprE t) (exprE e)
+  | .eq m a b => mkApp4 (mkConst ``LExpr.eq) lparamsE (locE m) (exprE a) (exprE b)
 
 instance : ToExpr Core.Expression.Expr where
   toExpr := exprE
@@ -84,27 +88,27 @@ instance : ToExpr Core.Expression.Expr where
 
 instance : ToExpr (ExprOrNondet Core.Expression) where
   toExpr
-    | .det e => mkApp2 (mkConst ``ExprOrNondet.det) pureExprE (toExpr e)
-    | .nondet => mkApp (mkConst ``ExprOrNondet.nondet) pureExprE
-  toTypeExpr := mkApp (mkConst ``ExprOrNondet) pureExprE
+    | .det e => mkApp2 (mkConst ``ExprOrNondet.det [Level.one]) pureExprE (toExpr e)
+    | .nondet => mkApp (mkConst ``ExprOrNondet.nondet [Level.one]) pureExprE
+  toTypeExpr := mkApp (mkConst ``ExprOrNondet [Level.one]) pureExprE
 
 instance : ToExpr (MetaDataElem.Field Core.Expression) where
   toExpr
-    | .var v => mkApp2 (mkConst ``MetaDataElem.Field.var) pureExprE (identE v)
-    | .label l => mkApp2 (mkConst ``MetaDataElem.Field.label) pureExprE (toExpr l)
-  toTypeExpr := mkApp (mkConst ``MetaDataElem.Field) pureExprE
+    | .var v => mkApp2 (mkConst ``MetaDataElem.Field.var [Level.one]) pureExprE (identE v)
+    | .label l => mkApp2 (mkConst ``MetaDataElem.Field.label [Level.one]) pureExprE (toExpr l)
+  toTypeExpr := mkApp (mkConst ``MetaDataElem.Field [Level.one]) pureExprE
 
 instance : ToExpr (MetaDataElem.Value Core.Expression) where
   toExpr
-    | .expr e => mkApp2 (mkConst ``MetaDataElem.Value.expr) pureExprE (toExpr e)
-    | .msg s => mkApp2 (mkConst ``MetaDataElem.Value.msg) pureExprE (toExpr s)
-    | .switch b => mkApp2 (mkConst ``MetaDataElem.Value.switch) pureExprE (toExpr b)
-    | .provenance p => mkApp2 (mkConst ``MetaDataElem.Value.provenance) pureExprE (toExpr p)
-  toTypeExpr := mkApp (mkConst ``MetaDataElem.Value) pureExprE
+    | .expr e => mkApp2 (mkConst ``MetaDataElem.Value.expr [Level.one]) pureExprE (toExpr e)
+    | .msg s => mkApp2 (mkConst ``MetaDataElem.Value.msg [Level.one]) pureExprE (toExpr s)
+    | .switch b => mkApp2 (mkConst ``MetaDataElem.Value.switch [Level.one]) pureExprE (toExpr b)
+    | .provenance p => mkApp2 (mkConst ``MetaDataElem.Value.provenance [Level.one]) pureExprE (toExpr p)
+  toTypeExpr := mkApp (mkConst ``MetaDataElem.Value [Level.one]) pureExprE
 
 instance : ToExpr (MetaDataElem Core.Expression) where
-  toExpr e := mkApp3 (mkConst ``MetaDataElem.mk) pureExprE (toExpr e.fld) (toExpr e.value)
-  toTypeExpr := mkApp (mkConst ``MetaDataElem) pureExprE
+  toExpr e := mkApp3 (mkConst ``MetaDataElem.mk [Level.one]) pureExprE (toExpr e.fld) (toExpr e.value)
+  toTypeExpr := mkApp (mkConst ``MetaDataElem [Level.one]) pureExprE
 
 /-- Statement metadata. -/
 def mdE (md : Imperative.MetaData Core.Expression) : Expr := toExpr md
@@ -112,39 +116,39 @@ def mdE (md : Imperative.MetaData Core.Expression) : Expr := toExpr md
 instance : ToExpr (Cmd Core.Expression) where
   toExpr
     | .init x ty e md =>
-      mkApp5 (mkConst ``Cmd.init) pureExprE (identE x) (toExpr ty) (toExpr e) (mdE md)
-    | .set x e md => mkApp4 (mkConst ``Cmd.set) pureExprE (identE x) (toExpr e) (mdE md)
-    | .assert l b md => mkApp4 (mkConst ``Cmd.assert) pureExprE (toExpr l) (toExpr b) (mdE md)
-    | .assume l b md => mkApp4 (mkConst ``Cmd.assume) pureExprE (toExpr l) (toExpr b) (mdE md)
-    | .cover l b md => mkApp4 (mkConst ``Cmd.cover) pureExprE (toExpr l) (toExpr b) (mdE md)
-  toTypeExpr := mkApp (mkConst ``Cmd) pureExprE
+      mkApp5 (mkConst ``Cmd.init [Level.one]) pureExprE (identE x) (toExpr ty) (toExpr e) (mdE md)
+    | .set x e md => mkApp4 (mkConst ``Cmd.set [Level.one]) pureExprE (identE x) (toExpr e) (mdE md)
+    | .assert l b md => mkApp4 (mkConst ``Cmd.assert [Level.one]) pureExprE (toExpr l) (toExpr b) (mdE md)
+    | .assume l b md => mkApp4 (mkConst ``Cmd.assume [Level.one]) pureExprE (toExpr l) (toExpr b) (mdE md)
+    | .cover l b md => mkApp4 (mkConst ``Cmd.cover [Level.one]) pureExprE (toExpr l) (toExpr b) (mdE md)
+  toTypeExpr := mkApp (mkConst ``Cmd [Level.one]) pureExprE
 
 instance : ToExpr (CallArg Core.Expression) where
   toExpr
-    | .inArg e => mkApp2 (mkConst ``CallArg.inArg) pureExprE (toExpr e)
-    | .inoutArg x => mkApp2 (mkConst ``CallArg.inoutArg) pureExprE (identE x)
-    | .outArg x => mkApp2 (mkConst ``CallArg.outArg) pureExprE (identE x)
-  toTypeExpr := mkApp (mkConst ``CallArg) pureExprE
+    | .inArg e => mkApp2 (mkConst ``CallArg.inArg [Level.one]) pureExprE (toExpr e)
+    | .inoutArg x => mkApp2 (mkConst ``CallArg.inoutArg [Level.one]) pureExprE (identE x)
+    | .outArg x => mkApp2 (mkConst ``CallArg.outArg [Level.one]) pureExprE (identE x)
+  toTypeExpr := mkApp (mkConst ``CallArg [Level.one]) pureExprE
 
 instance : ToExpr Core.Command where
   toExpr
-    | .cmd c => mkApp2 (mkConst ``CmdExt.cmd) pureExprE (toExpr c)
-    | .call n args md => mkApp4 (mkConst ``CmdExt.call) pureExprE (toExpr n) (toExpr args) (mdE md)
+    | .cmd c => mkApp2 (mkConst ``CmdExt.cmd [Level.one]) pureExprE (toExpr c)
+    | .call n args md => mkApp4 (mkConst ``CmdExt.call [Level.one]) pureExprE (toExpr n) (toExpr args) (mdE md)
   toTypeExpr := cmdE
 
 mutual
 
 /-- Statements. -/
 partial def stmtE : Core.Statement → Expr
-  | .cmd c => mkApp3 (mkConst ``Stmt.cmd) pureExprE cmdE (toExpr c)
-  | .block l b md => mkApp5 (mkConst ``Stmt.block) pureExprE cmdE (toExpr l) (stmtsE b) (mdE md)
+  | .cmd c => mkApp3 (mkConst ``Stmt.cmd [Level.one]) pureExprE cmdE (toExpr c)
+  | .block l b md => mkApp5 (mkConst ``Stmt.block [Level.one]) pureExprE cmdE (toExpr l) (stmtsE b) (mdE md)
   | .ite c t e md =>
-    mkApp6 (mkConst ``Stmt.ite) pureExprE cmdE (toExpr c) (stmtsE t) (stmtsE e) (mdE md)
+    mkApp6 (mkConst ``Stmt.ite [Level.one]) pureExprE cmdE (toExpr c) (stmtsE t) (stmtsE e) (mdE md)
   | .loop g m invs b md =>
-    mkApp7 (mkConst ``Stmt.loop) pureExprE cmdE (toExpr g) (toExpr m) (toExpr invs) (stmtsE b)
+    mkApp7 (mkConst ``Stmt.loop [Level.one]) pureExprE cmdE (toExpr g) (toExpr m) (toExpr invs) (stmtsE b)
       (mdE md)
-  | .exit l md => mkApp4 (mkConst ``Stmt.exit) pureExprE cmdE (toExpr l) (mdE md)
-  | .typeDecl tc md => mkApp4 (mkConst ``Stmt.typeDecl) pureExprE cmdE (toExpr tc) (mdE md)
+  | .exit l md => mkApp4 (mkConst ``Stmt.exit [Level.one]) pureExprE cmdE (toExpr l) (mdE md)
+  | .typeDecl tc md => mkApp4 (mkConst ``Stmt.typeDecl [Level.one]) pureExprE cmdE (toExpr tc) (mdE md)
 
 /-- Statement lists, as `List Core.Statement` literals. -/
 partial def stmtsE : List Core.Statement → Expr
@@ -158,20 +162,20 @@ instance : ToExpr Core.Statement where
   toTypeExpr := mkConst ``Core.Statement
 
 instance : ToExpr (Check Core.Expression) where
-  toExpr c := mkApp4 (mkConst ``Check.mk) pureExprE (toExpr c.expr) (toExpr c.attr) (mdE c.md)
-  toTypeExpr := mkApp (mkConst ``Check) pureExprE
+  toExpr c := mkApp4 (mkConst ``Check.mk [Level.one]) pureExprE (toExpr c.expr) (toExpr c.attr) (mdE c.md)
+  toTypeExpr := mkApp (mkConst ``Check [Level.one]) pureExprE
 
 instance : ToExpr (Spec Core.Expression) where
   toExpr s :=
-    mkApp3 (mkConst ``Spec.mk) pureExprE (toExpr s.preconditions) (toExpr s.postconditions)
-  toTypeExpr := mkApp (mkConst ``Spec) pureExprE
+    mkApp3 (mkConst ``Spec.mk [Level.one]) pureExprE (toExpr s.preconditions) (toExpr s.postconditions)
+  toTypeExpr := mkApp (mkConst ``Spec [Level.one]) pureExprE
 
 /-! ## Procedures -/
 
 /-- A procedure body. Only structured bodies are supported; the lowering never produces a CFG. -/
 def bodyE : Core.Procedure.Body → MetaM Expr
-  | .structured ss => pure (mkApp3 (mkConst ``Body.structured) pureExprE cmdE (stmtsE ss))
-  | .cfg _ => throwError "shallow_reflect: a procedure body given as a CFG cannot be reflected"
+  | .structured ss => pure (mkApp3 (mkConst ``Body.structured [Level.one]) pureExprE cmdE (stmtsE ss))
+  | .cfg _ => throwError "boole_reflect: a procedure body given as a CFG cannot be reflected"
 
 /-- The procedure `p` as a closed term of type `Core.Procedure`. -/
 def procedureE (p : Core.Procedure) : MetaM Expr := do

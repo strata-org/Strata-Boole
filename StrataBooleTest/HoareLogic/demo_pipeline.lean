@@ -67,7 +67,7 @@ spec {
 };
 #end
 
-shallow_reflect demoPgm
+boole_reflect demoPgm
 
 /--
 info: def Strata.PipelineDemo.max2_ast : Core.Procedure :=
@@ -115,23 +115,11 @@ theorem max2_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals omega
 
-theorem max2_correct : Strata.Deep.Procedure.Correct max2_ast := by
-  unfold max2_ast
-  core_vcgen
-  all_goals core_lift
-  all_goals omega
-
 theorem loopSimple_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple demoPgm_ast params "loopSimple" := by
   hoare_contract
   all_goals hoare_vcs
   all_goals hoare_lift
-  all_goals first | omega | grind
-
-theorem loopSimple_correct : Strata.Deep.Procedure.Correct loopSimple_ast := by
-  unfold loopSimple_ast
-  core_vcgen
-  all_goals core_lift
   all_goals first | omega | grind
 
 def morePgm : StrataDDM.Program :=
@@ -198,23 +186,12 @@ spec {
     count := count + 1;
   }
 };
-
-procedure chooseIt (n: int) returns (r: int)
-spec {
-  requires (n >= 0);
-  ensures [ge]: (r >= n);
-  ensures [lt]: (r < n + 2);
-}
-{
-  r := ε z : int :: (z >= n && z < n + 2);
-};
 #end
 
 boole_prove morePgm sumTo
 boole_prove morePgm bounds
 boole_prove morePgm pick
 boole_prove morePgm addAll
-boole_prove morePgm chooseIt deep with (first | omega | exact ⟨n, by omega⟩)
 
 /--
 error: unsolved goals
@@ -224,17 +201,7 @@ hguard : x ≥ y
 ⊢ x > x
 -/
 #guard_msgs in
-boole_prove demoPgm max2Wrong strata
-
-/--
-error: unsolved goals
-case then.strict
-y x : Int
-hguard : y ≤ x
-⊢ False
--/
-#guard_msgs in
-boole_prove demoPgm max2Wrong deep
+boole_prove demoPgm max2Wrong
 
 /--
 error: hoare: no rule for the statement
@@ -242,50 +209,18 @@ error: hoare: no rule for the statement
 Supported: var, :=, havoc, assert, assume, cover, if, if *, { }, while, while *.
 -/
 #guard_msgs in
-boole_prove demoPgm caller strata
+boole_prove demoPgm caller
 
-/--
-error: core: no rule for the statement
-  ⟦call max2(x, x, out r)⟧
-Supported: var, :=, havoc, assert, assume, cover, if, if *, { }, while, while *.
--/
-#guard_msgs in
-boole_prove demoPgm caller deep
-
-/-- info: 'Strata.PipelineDemo.max2_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.PipelineDemo.max2_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms max2_contract
 
-/-- info: 'Strata.PipelineDemo.max2_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms max2_correct
-
-/-- info: 'Strata.PipelineDemo.loopSimple_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.PipelineDemo.loopSimple_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms loopSimple_contract
 
-/-- info: 'Strata.PipelineDemo.loopSimple_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms loopSimple_correct
-
-/-- info: 'Strata.PipelineDemo.sumTo_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.PipelineDemo.sumTo_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sumTo_contract
-
-/-- info: 'Strata.PipelineDemo.chooseIt_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms chooseIt_correct
 
 end Strata.PipelineDemo

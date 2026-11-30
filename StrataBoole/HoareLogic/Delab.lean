@@ -5,16 +5,14 @@
 -/
 import Lean
 import Strata.Languages.Core.Procedure
-import StrataBoole.HoareLogic.Deep.Lang
 
-/-! # Deep embedding of Core: reading Core ASTs in goals
+/-! # Reading Core ASTs in goals
 
 Delaborators that print the Core AST inside goals in Core's own notation:
 
 * an expression `Lambda.LExpr …` as `⟪m >= x || m == y⟫`;
 * a statement, or a list of statements, as `⟦m := x; assert [l]: m >= y⟧`;
-* a procedure as its Core declaration, `⟦procedure max2(x : int, …) spec { … } { … }⟧`;
-* `Holds σ e` as `σ ⊨ e`.
+* a procedure as its Core declaration, `⟦procedure max2(x : int, …) spec { … } { … }⟧`.
 
 Built-in operators print infix (`+`, `<=`, `==`, `&&`, `==>`, …). Any other operator,
 or a function, prints as a call `f(a, b)`. The type annotations the translator puts on
@@ -33,7 +31,7 @@ register_option pp.core : Bool := {
   descr := "(pretty printer) display Core expressions, statements and procedures in Core notation"
 }
 
-namespace Strata.Deep.Delab
+namespace Strata.Hoare.Delab
 
 open Lean PrettyPrinter Delaborator SubExpr
 
@@ -139,9 +137,6 @@ syntax:max "⟪" core_expr "⟫" : term
 syntax:max "⟦" sepBy(core_stmt, ";", "; ") "⟧" : term
 /-- A Core procedure, displayed. -/
 syntax:max "⟦" core_proc "⟧" : term
-
-/-- `σ ⊨ e`: the Core formula `e` holds in `σ`. -/
-notation:50 σ:51 " ⊨ " e:51 => Strata.Deep.Holds σ e
 
 section
 open Lean.PrettyPrinter.Parenthesizer
@@ -587,4 +582,4 @@ def delabProc : Delab := whenPPOption getPPCore do
   let p ← coreProc
   `(⟦$p:core_proc⟧)
 
-end Strata.Deep.Delab
+end Strata.Hoare.Delab

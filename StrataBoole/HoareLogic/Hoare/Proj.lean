@@ -92,11 +92,11 @@ theorem ite_proj (params : ParamsTy)
       ∀ x ∈ Block.definedVars (P := P) (C := CmdT) ess true, ρ.store x = none)
     (ht : TripleWith (EventLang.imperativeBlockE P CmdT evalCmd ⟨BParamsTy, blockInitEnvWF⟩)
       conditionInterp bparams
-      (fun ρ => Pre ρ ∧ P.eval ρ.factory ρ.store cond = some HasBool.tt) tss
+      (fun ρ => Pre ρ ∧ P.eval ρ.factory ρ.store cond = some (HasBool.ttVal ρ.factory)) tss
       (projected (Block.definedVars (P := P) (C := CmdT) tss true) Post))
     (he : TripleWith (EventLang.imperativeBlockE P CmdT evalCmd ⟨BParamsTy, blockInitEnvWF⟩)
       conditionInterp bparams
-      (fun ρ => Pre ρ ∧ P.eval ρ.factory ρ.store cond = some HasBool.ff) ess
+      (fun ρ => Pre ρ ∧ P.eval ρ.factory ρ.store cond = some (HasBool.ffVal ρ.factory)) ess
       (projected (Block.definedVars (P := P) (C := CmdT) ess true) Post)) :
     TripleWith (EventLang.imperativeE P CmdT evalCmd ParamsTy initEnvWF) conditionInterp params
       Pre (.ite (.det cond) tss ess md) Post := by
@@ -131,23 +131,21 @@ theorem ite_proj (params : ParamsTy)
   · cases hterm with
     | step _ _ _ _ _ hstep hrest =>
       cases hstep with
-      | step_admin hadmin => cases hadmin with
-        | step_ite_true hc =>
-          exact hbranch tss _ _ ⟨hpre, hc⟩ (hthenWF ρ₀ hinit)
-            (hthenDefs ρ₀ hinit) ht (.inl (by simpa using hrest))
-        | step_ite_false hc =>
-          exact hbranch ess _ _ ⟨hpre, hc⟩ (helseWF ρ₀ hinit)
-            (helseDefs ρ₀ hinit) he (.inl (by simpa using hrest))
+      | step_ite_true hc =>
+        exact hbranch tss _ _ ⟨hpre, hc⟩ (hthenWF ρ₀ hinit)
+          (hthenDefs ρ₀ hinit) ht (.inl (by simpa using hrest))
+      | step_ite_false hc =>
+        exact hbranch ess _ _ ⟨hpre, hc⟩ (helseWF ρ₀ hinit)
+          (helseDefs ρ₀ hinit) he (.inl (by simpa using hrest))
   · cases hexit with
     | step _ _ _ _ _ hstep hrest =>
       cases hstep with
-      | step_admin hadmin => cases hadmin with
-        | step_ite_true hc =>
-          exact hbranch tss _ _ ⟨hpre, hc⟩ (hthenWF ρ₀ hinit)
-            (hthenDefs ρ₀ hinit) ht (.inr ⟨lbl, by simpa using hrest⟩)
-        | step_ite_false hc =>
-          exact hbranch ess _ _ ⟨hpre, hc⟩ (helseWF ρ₀ hinit)
-            (helseDefs ρ₀ hinit) he (.inr ⟨lbl, by simpa using hrest⟩)
+      | step_ite_true hc =>
+        exact hbranch tss _ _ ⟨hpre, hc⟩ (hthenWF ρ₀ hinit)
+          (hthenDefs ρ₀ hinit) ht (.inr ⟨lbl, by simpa using hrest⟩)
+      | step_ite_false hc =>
+        exact hbranch ess _ _ ⟨hpre, hc⟩ (helseWF ρ₀ hinit)
+          (helseDefs ρ₀ hinit) he (.inr ⟨lbl, by simpa using hrest⟩)
 
 /-! ## Nondeterministic branches and loops
 
@@ -208,23 +206,21 @@ theorem ite_nondet_proj (params : ParamsTy)
   · cases hterm with
     | step _ _ _ _ _ hstep hrest =>
       cases hstep with
-      | step_admin hadmin => cases hadmin with
-        | step_ite_nondet_true =>
-          exact hbranch tss _ _ hpre (hthenWF ρ₀ hinit)
-            (hthenDefs ρ₀ hinit) ht (.inl (by simpa using hrest))
-        | step_ite_nondet_false =>
-          exact hbranch ess _ _ hpre (helseWF ρ₀ hinit)
-            (helseDefs ρ₀ hinit) he (.inl (by simpa using hrest))
+      | step_ite_nondet_true =>
+        exact hbranch tss _ _ hpre (hthenWF ρ₀ hinit)
+          (hthenDefs ρ₀ hinit) ht (.inl (by simpa using hrest))
+      | step_ite_nondet_false =>
+        exact hbranch ess _ _ hpre (helseWF ρ₀ hinit)
+          (helseDefs ρ₀ hinit) he (.inl (by simpa using hrest))
   · cases hexit with
     | step _ _ _ _ _ hstep hrest =>
       cases hstep with
-      | step_admin hadmin => cases hadmin with
-        | step_ite_nondet_true =>
-          exact hbranch tss _ _ hpre (hthenWF ρ₀ hinit)
-            (hthenDefs ρ₀ hinit) ht (.inr ⟨lbl, by simpa using hrest⟩)
-        | step_ite_nondet_false =>
-          exact hbranch ess _ _ hpre (helseWF ρ₀ hinit)
-            (helseDefs ρ₀ hinit) he (.inr ⟨lbl, by simpa using hrest⟩)
+      | step_ite_nondet_true =>
+        exact hbranch tss _ _ hpre (hthenWF ρ₀ hinit)
+          (hthenDefs ρ₀ hinit) ht (.inr ⟨lbl, by simpa using hrest⟩)
+      | step_ite_nondet_false =>
+        exact hbranch ess _ _ hpre (helseWF ρ₀ hinit)
+          (helseDefs ρ₀ hinit) he (.inr ⟨lbl, by simpa using hrest⟩)
 
 /-- Helper for `while_nondet`: the invariant survives arbitrarily many iterations, and the
 completed trace is assertion-valid. By strong induction on the length of the derivation. -/
@@ -261,13 +257,13 @@ theorem while_nondet_genE
     | .step _ _ _ _ _ _ _, hlen => simp only [ReflTransTraceT.len] at hlen; omega
   | succ n ih =>
     match hrunT, hlen with
-    | .step _ _ _ restTr _ (.step_admin .step_loop_nondet_exit) hrest, hlen =>
+    | .step _ _ _ restTr _ .step_loop_nondet_exit hrest, hlen =>
       obtain ⟨hc, hnil⟩ := Imperative.stepStmtStarE_from_terminal (reflTransTraceT_to_prop hrest)
       subst hnil
       injection hc with hρ
       subst hρ
       exact ⟨True.intro, fun _ => hInv⟩
-    | .step _ _ _ restTr _ (.step_admin .step_loop_nondet_enter) hrest, hlen =>
+    | .step _ _ _ restTr _ .step_loop_nondet_enter hrest, hlen =>
       simp only [List.nil_append]
       obtain ⟨ρ_mid, tr₁, tr₂, htr, h_block_term, h_loop_rest, hlen_seq⟩ :=
         seqT_reaches_terminalE hrest

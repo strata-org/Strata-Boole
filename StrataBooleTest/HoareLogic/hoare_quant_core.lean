@@ -4,7 +4,7 @@
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
 import StrataBoole.HoareLogic.Reflect.Core
-import StrataBoole.HoareLogic.Deep.Delab
+import StrataBoole.HoareLogic.Delab
 import StrataBoole.HoareLogic.Hoare.Tactic
 import StrataDDM.Integration.Lean.HashCommands
 
@@ -71,7 +71,7 @@ spec {
 };
 #end
 
-#core_reflect quantPgm
+core_reflect quantPgm
 
 noncomputable def quantProg : Core.Program :=
   { decls := [.proc bounds .empty, .proc fromForall .empty, .proc fill .empty, .proc assumed .empty] }
@@ -106,35 +106,19 @@ theorem assumed_contract (params : Core.Logic.InitEnvWFParams) :
   case gap => exact ⟨n, by omega⟩
   all_goals omega
 
-/-- info: 'Strata.HoareTest.bounds_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.bounds_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bounds_contract
 
-/-- info: 'Strata.HoareTest.fromForall_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.fromForall_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms fromForall_contract
 
-/-- info: 'Strata.HoareTest.fill_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.fill_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms fill_contract
 
-/-- info: 'Strata.HoareTest.assumed_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.assumed_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms assumed_contract
 

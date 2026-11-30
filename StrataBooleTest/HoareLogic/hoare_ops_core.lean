@@ -4,16 +4,17 @@
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
 import StrataBoole.HoareLogic.Reflect.Core
-import StrataBoole.HoareLogic.Deep.Delab
+import StrataBoole.HoareLogic.Delab
 import StrataBoole.HoareLogic.Hoare.Tactic
 import StrataDDM.Integration.Lean.HashCommands
 
 /-! # The remaining integer and boolean operators, against `Core.Logic.Hoare`
 
 Unary negation and `!`, the connectives `==>` and `<==>`, `==` on booleans, conditional
-expressions, and guards built from `&&`, `||` and `!`. Each is read in two places: by the
-evaluator when it sits in a guard or on the right of an assignment, and by the denotation when
-it sits in a clause. -/
+expressions, guards built from `&&`, `||` and `!`, and division. Each is read in two places: by
+the evaluation lemmas when it sits in a guard, on the right of an assignment or in a clause
+without a quantifier, and by the denotation lemmas when it sits under a quantifier. A division is
+read where its divisor is known to be non-zero. -/
 
 open StrataDDM (Program)
 
@@ -53,6 +54,24 @@ spec {
   }
 };
 
+procedure ratio(x : int, y : int, out r : int)
+spec {
+  requires [pos]: int.gt(y, 0);
+  ensures [half]: int.le(int.mul(2, int.div(r, 2)), r);
+  ensures [same]: r == int.div(x, y);
+}
+{
+  r := int.div(x, y);
+};
+
+procedure unguarded(x : int, y : int, out r : int)
+spec {
+  ensures [same]: r == int.div(x, y);
+}
+{
+  r := int.div(x, y);
+};
+
 procedure countDown(n : int, out r : int)
 spec {
   requires [nonneg]: int.ge(n, 0);
@@ -68,10 +87,11 @@ spec {
 };
 #end
 
-#core_reflect opsPgm
+core_reflect opsPgm
 
 noncomputable def opsProg : Core.Program :=
-  { decls := [.proc absVal .empty, .proc clamp .empty, .proc countDown .empty] }
+  { decls := [.proc absVal .empty, .proc clamp .empty, .proc ratio .empty, .proc unguarded .empty,
+      .proc countDown .empty] }
 
 theorem absVal_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple opsProg params "absVal" := by
@@ -87,6 +107,30 @@ theorem clamp_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals first | omega | grind
 
+theorem ratio_contract (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple opsProg params "ratio" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals first | omega | grind
+
+/-! Without a non-zero divisor the division is not read: `Int.Div` is interpreted only there. -/
+
+/--
+error: unsolved goals
+case same
+F : Core.Expression.Factory
+x y : Int
+σ' : Core.CoreStore
+⊢ Lambda.LExpr.denoteEval F σ' ⟪r == x / y⟫ = some (Imperative.HasBool.ttVal F)
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple opsProg params "unguarded" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+
 theorem countDown_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple opsProg params "countDown" := by
   hoare_contract
@@ -94,27 +138,19 @@ theorem countDown_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals first | omega | grind
 
-/-- info: 'Strata.HoareTest.absVal_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.absVal_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms absVal_contract
 
-/-- info: 'Strata.HoareTest.clamp_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.clamp_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms clamp_contract
 
-/-- info: 'Strata.HoareTest.countDown_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.ratio_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ratio_contract
+
+/-- info: 'Strata.HoareTest.countDown_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms countDown_contract
 

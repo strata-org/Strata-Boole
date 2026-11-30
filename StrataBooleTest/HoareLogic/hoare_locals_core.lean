@@ -4,7 +4,7 @@
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
 import StrataBoole.HoareLogic.Reflect.Core
-import StrataBoole.HoareLogic.Deep.Delab
+import StrataBoole.HoareLogic.Delab
 import StrataBoole.HoareLogic.Hoare.Tactic
 import StrataDDM.Integration.Lean.HashCommands
 
@@ -68,7 +68,7 @@ spec {
 };
 #end
 
-#core_reflect localsPgm
+core_reflect localsPgm
 
 noncomputable def localsProg : Core.Program := { decls := [.proc sumTo .empty, .proc count .empty] }
 

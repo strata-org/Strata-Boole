@@ -9,26 +9,31 @@ public import StrataBoole.HoareLogic.Hoare.WP
 public import StrataBoole.HoareLogic.Hoare.Lift.Eval
 public import StrataBoole.HoareLogic.Hoare.Lift.Denote
 public import Strata.Languages.Core.Logic.ContractToHoareTripleProps
-import all Strata.DL.Lambda.LState
+public import Strata.Languages.Core.ProgramProps
 
 /-! # From a procedure's contract to the rules and back
 
 `Procedure.contractTriple` is the statement a user proves. Its entry,
-`Procedure.contractTriple_of_core_typed`, asks for one triple per model from `contractPre` to
-`contractPost` around the procedure body wrapped in a block. The lemmas here read both ends:
+`Procedure.contractTriple_of_core_typed`, asks for one triple from `contractPre` to `contractPost`
+around the procedure body wrapped in a block, with conditions read over the factory visible at
+the procedure. The lemmas here read both ends:
 
-* `contractPre` gives the ambient factory, a literal for every integer input (`input_int`) and
-  the `requires` clauses in a chosen valuation (`requires_denote`);
-* `contractPost` is one `checkAsPredicate` per non-free `ensures`, which `checkAsPredicate_iff`
-  turns into the denotation of the clause with the store substituted, in every valuation.
+* `contract_intro` states that triple over `Core.Factory`, for a program that declares no
+  function before the procedure, from `entryPre`: the contract's precondition, a store that
+  holds values of the runtime factory, and the runtime factory itself as a variable `F`, which
+  no statement changes;
+* `entryPre` then gives a typed binding for every input (`inputs_typed`) and the `requires`
+  clauses (`requires_eval`);
+* `contractPost` is one `checkAsPredicate` per non-free `ensures` (`contractPost_intro`).
 
-Both go through `holds_iff`, the reading of `DenoteBasedInterp` when the condition's factory
-is the ambient one; `clause_intro` and `clause_denote` are the same reading for any captured
-condition, which covers `assert` and the loop invariants.
+Conditions go through `holds_iff`, the reading of `DenoteBasedInterp` under a runtime factory
+over the ambient one: a condition holds exactly when it evaluates to `true`. `clause_intro` and
+`clause_eval` are that reading for any captured condition: a contract clause, an `assert`, a
+loop invariant.
 
-`loopInv` is the invariant `while_wp` is given: besides the program's `invariant` clauses it
-carries what the rules after the loop rely on and `while_rule` would otherwise forget, the
-ambient factory and the typed bindings of the variables the loop mentions. -/
+`loopInv` is the invariant `while_wp_frame` is given: besides the program's `invariant` clauses
+it carries what the rules after the loop rely on and the loop rule would otherwise forget, the
+runtime factory and the typed bindings of the variables the loop writes. -/
 
 public section
 
@@ -36,64 +41,152 @@ namespace Strata.Hoare
 
 open Core.Logic Core.Logic.Hoare
 
+variable {factory : Lambda.Factory Core.CoreLParams}
+
 /-! ## Entry -/
 
+/-- What the rules know at the entry of a procedure: the contract's precondition, a store that
+holds values of the runtime factory, and the runtime factory, named `F`. -/
+@[expose] def entryPre (proc : Core.Procedure) (F : Core.Expression.Factory) : Pred :=
+  fun ρ => Procedure.contractPre Core.Factory proc ρ ∧
+    Imperative.WellFormedStore ρ.store ρ.factory ∧ ρ.factory = F
+
+/-- A contract from the triple the rules prove: over `Core.Factory`, which is the factory visible
+at a procedure no function declaration precedes, and from `entryPre` at every runtime factory.
+Every admitted entry has a store of values of its runtime factory (`of_storeWF_pre`), and the
+runtime factory may be fixed because the triple quantifies over the entries
+(`of_forall_entryFactory`). -/
 theorem contract_intro (p : Core.Program) (params : InitEnvWFParams) (procName : String)
     (proc : Core.Procedure) (bss : Core.Statements)
     (hproc : p.findProcByString? procName = some proc)
     (hbody : proc.body = .structured bss)
     (hchecksTyped : Procedure.contractChecksTyped proc)
-    (h : ∀ model : Lambda.Interp Core.Factory,
-      Model.TripleM p.findProcByString? params (model := model)
-        (Procedure.contractPre model proc) [Imperative.Stmt.block "" bss #[]]
-        (Procedure.contractPost model proc)) :
-    Procedure.contractTriple p params procName :=
-  Procedure.contractTriple_of_core_typed p params procName proc bss hproc hbody hchecksTyped h
+    (hfuns : (p.declsBeforeProcedure procName).all fun d =>
+      match d with
+      | .func _ _ | .recFuncBlock _ _ => false
+      | _ => true)
+    (h : ∀ F : Core.Expression.Factory, Triple p.findProcByString? params
+      (entryPre proc F) [Imperative.Stmt.block "" bss #[]]
+      (Procedure.contractPost Core.Factory proc)) :
+    Procedure.contractTriple p params procName := by
+  refine Procedure.contractTriple_of_core_typed p params procName proc bss hproc hbody
+    hchecksTyped ?_
+  rw [Core.Program.factoryBeforeProcedure_eq_core_of_noFunctions hfuns]
+  refine Core.Logic.Hoare.of_storeWF_pre _ params
+    (Core.Logic.Hoare.of_forall_entryFactory _ params fun F => ?_)
+  exact Core.Logic.Hoare.consequence _ params (h F)
+    (fun _ hρ => ⟨hρ.1.1, hρ.1.2, hρ.2⟩) (fun _ h => h)
 
 /-! ## Reading conditions -/
 
-/-- An arbitrary valuation, to read a `requires` clause in. -/
-def someValuation (model : Lambda.Interp Core.Factory) : DenoteValuation model where
-  tyVarVal := fun _ => .bool
-  freeVarVal := fun _ s =>
-    @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s)
-  offFactoryHolds := fun _ => False
-
-/-- Under the ambient factory, a condition holds in a valuation when its captured expression
-denotes `true` there. -/
-theorem holds_iff (model : Lambda.Interp Core.Factory) (world : DenoteValuation model)
-    (c : Imperative.EventArg Core.Expression) (hfac : c.factory = Core.Factory) :
-    (DenoteBasedInterp model).holds world c ↔
-      ∃ h : Lambda.LExpr.HasTypeA [] (capturedExpr c) .bool,
-        Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp
-          world.freeVarVal world.tyVarVal .nil (capturedExpr c) .bool h) = true := by
+/-- Under a runtime factory over `factory`, a condition holds in a world exactly when it
+evaluates to `true`. -/
+theorem holds_iff (world : DenoteValuation factory) (c : Imperative.EventArg Core.Expression)
+    (hfac : c.factory.factory = factory) :
+    (DenoteBasedInterp factory).holds world c ↔
+      Core.Expression.eval c.factory c.store c.expr =
+        some (Imperative.HasBool.ttVal c.factory) := by
   simp only [DenoteBasedInterp, hfac, true_and, ne_eq, not_true_eq_false, false_and, or_false]
-  constructor
-  · rintro ⟨h, hd⟩
-    exact ⟨h, hd⟩
-  · rintro ⟨h, hd⟩
-    exact ⟨h, hd⟩
+
+/-- A captured condition holds in every world once it evaluates to `true`. -/
+theorem clause_intro {c : Imperative.EventArg Core.Expression}
+    (hfac : c.factory.factory = factory)
+    (h : Core.Expression.eval c.factory c.store c.expr =
+      some (Imperative.HasBool.ttVal c.factory)) :
+    ClauseHolds factory c :=
+  fun world => (holds_iff world c hfac).mpr h
+
+/-- A captured condition that holds evaluates to `true`. -/
+theorem clause_eval {c : Imperative.EventArg Core.Expression}
+    (h : ClauseHolds factory c) (hfac : c.factory.factory = factory) :
+    Core.Expression.eval c.factory c.store c.expr =
+      some (Imperative.HasBool.ttVal c.factory) :=
+  (holds_iff ⟨fun _ => False⟩ c hfac).mp (h _)
 
 /-- The event argument a contract clause is checked as. -/
 abbrev clauseArg (ρ : Imperative.Env Core.Expression) (label : Core.CoreLabel)
     (check : Core.Procedure.Check) : Imperative.EventArg Core.Expression :=
   { factory := ρ.factory, store := ρ.store, label := label, expr := check.expr, metadata := check.md }
 
-theorem checkAsPredicate_iff (model : Lambda.Interp Core.Factory)
-    (ρ : Imperative.Env Core.Expression) (hfac : ρ.factory = Core.Factory)
-    (label : Core.CoreLabel) (check : Core.Procedure.Check) :
-    Procedure.checkAsPredicate model ρ label check ↔
-      ∀ (fv : Lambda.FreeVarVal Core.CoreLParams model.tcInterp) (vt : Lambda.TyVarVal),
-        ∃ h : Lambda.LExpr.HasTypeA [] (capturedExpr (clauseArg ρ label check)) .bool,
-          Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp fv vt .nil
-            (capturedExpr (clauseArg ρ label check)) .bool h) = true := by
-  constructor
-  · intro hall fv vt
-    exact (holds_iff model ⟨vt, fv, fun _ => False⟩ _ hfac).mp (hall ⟨vt, fv, fun _ => False⟩)
-  · intro hden world
-    exact (holds_iff model world _ hfac).mpr (hden world.freeVarVal world.tyVarVal)
+/-! ## Typed bindings -/
 
-/-! ## The precondition -/
+/-- The variables of `Γ` are bound to values of the runtime factory, of their types. -/
+@[expose] def typedVars (Γ : List (Core.Expression.Ident × Lambda.LMonoTy)) : Pred :=
+  fun ρ => ∀ id ty, (id, ty) ∈ Γ →
+    ∃ v, ρ.store id = some v ∧ v.tc = ρ.factory.model.tcInterp ∧ Procedure.valueHasType ty v
+
+/-- A typed integer binding, with the integer in place of the bound value. -/
+theorem typed_int_of {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident}
+    (h : ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧
+      Procedure.valueHasType (.tcons "int" []) v) :
+    ∃ a : Int, σ x = some (Eval.intVal f a) := by
+  obtain ⟨v, hv, htc, hty⟩ := h
+  obtain ⟨a, rfl⟩ := Eval.value_int htc hty
+  exact ⟨a, hv⟩
+
+/-- A typed Boolean binding, with the Boolean in place of the bound value. -/
+theorem typed_bool_of {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident}
+    (h : ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧
+      Procedure.valueHasType (.tcons "bool" []) v) :
+    ∃ p : Bool, σ x = some (Eval.boolVal f p) := by
+  obtain ⟨v, hv, htc, hty⟩ := h
+  obtain ⟨p, rfl⟩ := Eval.value_bool htc hty
+  exact ⟨p, hv⟩
+
+/-- The converse of `typed_int_of`: an integer of the factory is a typed binding. -/
+theorem typed_of_int {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {a : Int} (h : σ x = some (Eval.intVal f a)) :
+    ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧
+      Procedure.valueHasType (.tcons "int" []) v :=
+  ⟨_, h, rfl, rfl⟩
+
+theorem typed_of_bool {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {p : Bool} (h : σ x = some (Eval.boolVal f p)) :
+    ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧
+      Procedure.valueHasType (.tcons "bool" []) v :=
+  ⟨_, h, rfl, rfl⟩
+
+/-- A value of a declared type `int` is an integer of the factory: what a `var x : int`
+without an initializer binds. -/
+theorem valueOfTy_int {f : Core.Expression.Factory} {v : Core.Expression.Val}
+    {ty : Core.Expression.Ty} (hty : ty.toMonoType? = some (.tcons "int" []))
+    (h : Imperative.HasVal.valueOfTy (P := Core.Expression) f v ty) :
+    ∃ a : Int, v = Eval.intVal f a := by
+  obtain ⟨htc, hs⟩ := h
+  rw [hty] at hs
+  exact Eval.value_int htc (Option.some.inj hs).symm
+
+theorem valueOfTy_bool {f : Core.Expression.Factory} {v : Core.Expression.Val}
+    {ty : Core.Expression.Ty} (hty : ty.toMonoType? = some (.tcons "bool" []))
+    (h : Imperative.HasVal.valueOfTy (P := Core.Expression) f v ty) :
+    ∃ p : Bool, v = Eval.boolVal f p := by
+  obtain ⟨htc, hs⟩ := h
+  rw [hty] at hs
+  exact Eval.value_bool htc (Option.some.inj hs).symm
+
+/-- A value of the type of a stored integer is an integer of the factory: what `havoc` assigns
+to an integer variable. -/
+theorem valueOfStoredTy_int {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {v : Core.Expression.Val} {a : Int}
+    (hx : σ x = some (Eval.intVal f a))
+    (h : Imperative.HasVal.valueOfStoredTy (P := Core.Expression) f σ x v) :
+    ∃ b : Int, v = Eval.intVal f b := by
+  obtain ⟨prev, ty, hprev, ⟨-, hp⟩, htc, hs⟩ := h
+  rw [hx] at hprev
+  obtain rfl := Option.some.inj hprev
+  exact Eval.value_int htc (Option.some.inj (hs.symm.trans hp))
+
+theorem valueOfStoredTy_bool {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {v : Core.Expression.Val} {p : Bool}
+    (hx : σ x = some (Eval.boolVal f p))
+    (h : Imperative.HasVal.valueOfStoredTy (P := Core.Expression) f σ x v) :
+    ∃ q : Bool, v = Eval.boolVal f q := by
+  obtain ⟨prev, ty, hprev, ⟨-, hp⟩, htc, hs⟩ := h
+  rw [hx] at hprev
+  obtain rfl := Option.some.inj hprev
+  exact Eval.value_bool htc (Option.some.inj (hs.symm.trans hp))
 
 /-- Quantification over the members of a signature, one binding at a time. -/
 theorem forall_mem_cons_pair {α β : Type _} {P : α → β → Prop} {x : α} {τ : β}
@@ -128,90 +221,24 @@ theorem forall_mem_nil_elem {α : Type _} {P : α → Prop} :
     (∀ a ∈ ([] : List α), P a) ↔ True := by
   simp
 
-/-- `valueHasType` at `int`, with the type written as the type checker annotates it and the
-literal in the constructor form the evaluation lemmas use. -/
-theorem valueHasType_int_iff (v : Core.Expression.Expr) :
-    Procedure.valueHasType (.tcons "int" []) v ↔ ∃ i : Int, v = .const () (.intConst i) :=
-  Iff.rfl
+/-! ## The precondition -/
 
-/-- The binding of an integer input, with the literal in place of the bound value. -/
-theorem exists_store_intConst (ρ : Imperative.Env Core.Expression) (x : Core.Expression.Ident) :
-    (∃ v, ρ.store x = some v ∧ ∃ i : Int, v = .const () (.intConst i)) ↔
-      ∃ i : Int, ρ.store x = some (.const () (.intConst i)) := by
-  constructor
-  · rintro ⟨v, hv, i, rfl⟩
-    exact ⟨i, hv⟩
-  · rintro ⟨i, hi⟩
-    exact ⟨_, hi, i, rfl⟩
+/-- The inputs of a procedure are typed bindings of a well-formed entry store. -/
+theorem inputs_typed {proc : Core.Procedure} {ρ : Imperative.Env Core.Expression}
+    (hwf : Imperative.WellFormedStore ρ.store ρ.factory)
+    (hin : Procedure.inputAsPredicate proc ρ) : typedVars proc.header.inputs.toList ρ := by
+  intro id ty hmem
+  obtain ⟨v, hv, hty⟩ := hin id ty hmem
+  exact ⟨v, hv, hwf id v hv, hty⟩
 
-/-- `exists_store_intConst` over a bare store, for a slot read after an update. -/
-theorem exists_store_intConst' (σ : Core.CoreStore) (x : Core.Expression.Ident) :
-    (∃ v, σ x = some v ∧ ∃ i : Int, v = .const () (.intConst i)) ↔
-      ∃ i : Int, σ x = some (.const () (.intConst i)) := by
-  constructor
-  · rintro ⟨v, hv, i, rfl⟩
-    exact ⟨i, hv⟩
-  · rintro ⟨i, hi⟩
-    exact ⟨_, hi, i, rfl⟩
-
-/-- The forward direction of `exists_store_intConst'`, for destructuring a binding. -/
-theorem store_intConst_of {σ : Core.CoreStore} {x : Core.Expression.Ident}
-    (h : ∃ v, σ x = some v ∧ ∃ i : Int, v = .const () (.intConst i)) :
-    ∃ i : Int, σ x = some (.const () (.intConst i)) :=
-  (exists_store_intConst' σ x).mp h
-
-/-- A typed integer input is bound to an integer literal. -/
-theorem input_int {proc : Core.Procedure} {ρ : Imperative.Env Core.Expression}
-    (hin : Procedure.inputAsPredicate proc ρ) {x : Core.Expression.Ident}
-    (hmem : (x, Lambda.LMonoTy.int) ∈ proc.header.inputs.toList) :
-    ∃ a : Int, ρ.store x = some (.const () (.intConst a)) := by
-  obtain ⟨v, hv, a, rfl⟩ := hin x .int hmem
-  exact ⟨a, hv⟩
-
-/-- A `requires` clause, read in the valuation `someValuation`. -/
-theorem requires_denote {model : Lambda.Interp Core.Factory} {proc : Core.Procedure}
-    {ρ : Imperative.Env Core.Expression}
-    (hpre : Procedure.preAsPredicate model proc ρ) (hfac : ρ.factory = Core.Factory)
+/-- A `requires` clause evaluates to `true` at the entry. -/
+theorem requires_eval {proc : Core.Procedure} {ρ : Imperative.Env Core.Expression}
+    (hpre : Procedure.preAsPredicate factory proc ρ) (hfac : ρ.factory.factory = factory)
     {label : Core.CoreLabel} {check : Core.Procedure.Check}
     (hmem : (label, check) ∈ proc.spec.preconditions.toList) :
-    ∃ h : Lambda.LExpr.HasTypeA [] (capturedExpr (clauseArg ρ label check)) .bool,
-      Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp
-        (someValuation model).freeVarVal (someValuation model).tyVarVal .nil
-        (capturedExpr (clauseArg ρ label check)) .bool h) = true :=
-  (checkAsPredicate_iff model ρ hfac label check).mp (hpre label check hmem) _ _
-
-
-/-! ## Captured conditions -/
-
-theorem capturedExpr_condArg (ρ : Imperative.Env Core.Expression) (label : String)
-    (e : Core.Expression.Expr) (md : Imperative.MetaData Core.Expression) :
-    capturedExpr (condArg ρ label e md)
-      = Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk ρ.store) e :=
-  rfl
-
-theorem condArg_factory (ρ : Imperative.Env Core.Expression) (label : String)
-    (e : Core.Expression.Expr) (md : Imperative.MetaData Core.Expression) :
-    (condArg ρ label e md).factory = ρ.factory :=
-  rfl
-
-/-- A captured condition holds in every valuation once its expression denotes `true` in each. -/
-theorem clause_intro {model : Lambda.Interp Core.Factory} {c : Imperative.EventArg Core.Expression}
-    (hfac : c.factory = Core.Factory)
-    (h : ∀ (fv : Lambda.FreeVarVal Core.CoreLParams model.tcInterp) (vt : Lambda.TyVarVal),
-      ∃ hty : Lambda.LExpr.HasTypeA [] (capturedExpr c) .bool,
-        Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp fv vt .nil
-          (capturedExpr c) .bool hty) = true) :
-    ClauseHolds model c :=
-  fun world => (holds_iff model world c hfac).mpr (h _ _)
-
-/-- A captured condition that holds, read in `someValuation`. -/
-theorem clause_denote {model : Lambda.Interp Core.Factory} {c : Imperative.EventArg Core.Expression}
-    (h : ClauseHolds model c) (hfac : c.factory = Core.Factory) :
-    ∃ hty : Lambda.LExpr.HasTypeA [] (capturedExpr c) .bool,
-      Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp
-        (someValuation model).freeVarVal (someValuation model).tyVarVal .nil
-        (capturedExpr c) .bool hty) = true :=
-  (holds_iff model _ c hfac).mp (h _)
+    Core.Expression.eval ρ.factory ρ.store check.expr =
+      some (Imperative.HasBool.ttVal ρ.factory) :=
+  clause_eval (c := clauseArg ρ label check) (hpre label check hmem) hfac
 
 /-! ## Reading a store through a frame
 
@@ -220,13 +247,13 @@ write set `M`. A statement of the body preserves that agreement, and a variable 
 is read at the entry store. -/
 
 theorem agreeExcept_update {M : List Core.Expression.Ident} {σ σ' : Core.CoreStore}
-    {y : Core.Expression.Ident} {v : Core.Expression.Expr}
+    {y : Core.Expression.Ident} {v : Core.Expression.Val}
     (hup : Imperative.UpdateState Core.Expression σ y v σ') (hy : y ∈ M) :
     agreeExcept M σ' σ :=
   fun _ hx => Eval.UpdateState.at_other hup (fun h => hx (h ▸ hy))
 
 theorem agreeExcept_init {M : List Core.Expression.Ident} {σ σ' : Core.CoreStore}
-    {y : Core.Expression.Ident} {v : Core.Expression.Expr}
+    {y : Core.Expression.Ident} {v : Core.Expression.Val}
     (hini : Imperative.InitState Core.Expression σ y v σ') (hy : y ∈ M) :
     agreeExcept M σ' σ :=
   fun _ hx => Eval.InitState.at_other hini (fun h => hx (h ▸ hy))
@@ -237,110 +264,32 @@ theorem agreeExcept_read {M : List Core.Expression.Ident} {σ σ₀ : Core.CoreS
 
 /-! ## Loop invariants -/
 
-/-- The variables of `Γ` are bound to values of their types. -/
-@[expose] def typedVars (Γ : List (Core.Expression.Ident × Lambda.LMonoTy)) : Pred :=
-  fun ρ => ∀ id ty, (id, ty) ∈ Γ → ∃ v, ρ.store id = some v ∧ Procedure.valueHasType ty v
-
-/-- The invariant of a loop: the ambient factory, the typed bindings of the variables in `Γ`,
-and each `invariant` clause holding in every valuation. -/
-@[expose] def loopInv (model : Lambda.Interp Core.Factory)
+/-- The invariant of a loop: the runtime factory is `F`, the variables of `Γ` are typed, and
+each `invariant` clause holds in every world. -/
+@[expose] def loopInv (F : Core.Expression.Factory)
     (Γ : List (Core.Expression.Ident × Lambda.LMonoTy))
     (inv : List (String × Core.Expression.Expr)) : Pred :=
-  fun ρ => ρ.factory = Core.Factory ∧ typedVars Γ ρ ∧
-    ∀ lc ∈ inv, ClauseHolds model (condArg ρ lc.1 lc.2 #[])
+  fun ρ => ρ.factory = F ∧ typedVars Γ ρ ∧
+    ∀ lc ∈ inv, ClauseHolds F.factory (condArg ρ lc.1 lc.2 #[])
 
-theorem loopInv_intro {model : Lambda.Interp Core.Factory}
+theorem loopInv_intro {F : Core.Expression.Factory}
     {Γ : List (Core.Expression.Ident × Lambda.LMonoTy)}
     {inv : List (String × Core.Expression.Expr)} {ρ : Imperative.Env Core.Expression}
-    (hfac : ρ.factory = Core.Factory) (hΓ : typedVars Γ ρ)
-    (hinv : ∀ lc ∈ inv, ClauseHolds model (condArg ρ lc.1 lc.2 #[])) :
-    loopInv model Γ inv ρ :=
-  ⟨hfac, hΓ, hinv⟩
+    (hF : ρ.factory = F) (hΓ : typedVars Γ ρ)
+    (hinv : ∀ lc ∈ inv, ClauseHolds F.factory (condArg ρ lc.1 lc.2 #[])) :
+    loopInv F Γ inv ρ :=
+  ⟨hF, hΓ, hinv⟩
 
 /-! ## The postcondition -/
 
 /-- `contractPost` clause by clause, over the list of `ensures`. -/
-theorem contractPost_intro {model : Lambda.Interp Core.Factory} {proc : Core.Procedure}
-    {ρ : Imperative.Env Core.Expression} (hfac : ρ.factory = Core.Factory)
+theorem contractPost_intro {proc : Core.Procedure} {ρ : Imperative.Env Core.Expression}
     (h : ∀ lc ∈ proc.spec.postconditions.toList,
       lc.2.attr = Core.Procedure.CheckAttr.Default →
-      ∀ (fv : Lambda.FreeVarVal Core.CoreLParams model.tcInterp) (vt : Lambda.TyVarVal),
-        ∃ hty : Lambda.LExpr.HasTypeA [] (capturedExpr (clauseArg ρ lc.1 lc.2)) .bool,
-          Denote.toBool (Lambda.LExpr.denote model.tcInterp model.opInterp fv vt .nil
-            (capturedExpr (clauseArg ρ lc.1 lc.2)) .bool hty) = true) :
-    Procedure.contractPost model proc ρ := by
+      ClauseHolds factory (clauseArg ρ lc.1 lc.2)) :
+    Procedure.contractPost factory proc ρ := by
   intro label check hmem hattr
-  exact (checkAsPredicate_iff model ρ hfac label check).mpr (h (label, check) hmem hattr)
-
-/-- The captured expression of a clause, unfolded to the substitution it is. -/
-theorem capturedExpr_clause (ρ : Imperative.Env Core.Expression) (label : Core.CoreLabel)
-    (check : Core.Procedure.Check) :
-    capturedExpr (clauseArg ρ label check)
-      = Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk ρ.store) check.expr :=
-  rfl
-
-/-! ## The substitution, node by node
-
-`substFvarsFromEnv` replaces each variable by its binding in the store. Its equations are
-restated here so that they can drive `simp` from any file. -/
-
-section Subst
-
-variable (σ : Core.CoreStore)
-
-theorem substFvars_const (m : Unit) (κ : Lambda.LConst) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.const m κ)
-      = .const m κ := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_op (m : Unit) (o : Core.Expression.Ident) (ty : Option Lambda.LMonoTy) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.op m o ty)
-      = .op m o ty := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_bvar (m : Unit) (i : Nat) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.bvar m i)
-      = .bvar m i := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_fvar {x : Core.Expression.Ident} {v : Core.Expression.Expr}
-    (m : Unit) (ty : Option Lambda.LMonoTy) (hx : σ x = some v) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.fvar m x ty) = v := by
-  simp [Lambda.LExpr.substFvarsFromEnv, Lambda.Env.mk, hx]
-
-theorem substFvars_app (m : Unit) (f a : Core.Expression.Expr) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.app m f a)
-      = .app m (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) f)
-          (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) a) := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_eq (m : Unit) (a b : Core.Expression.Expr) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.eq m a b)
-      = .eq m (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) a)
-          (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) b) := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_ite (m : Unit) (c t e : Core.Expression.Expr) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.ite m c t e)
-      = .ite m (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) c)
-          (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) t)
-          (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) e) := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_abs (m : Unit) (nm : String) (ty : Option Lambda.LMonoTy)
-    (e : Core.Expression.Expr) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.abs m nm ty e)
-      = .abs m nm ty (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) e) := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-theorem substFvars_quant (m : Unit) (qk : Lambda.QuantifierKind) (nm : String)
-    (ty : Option Lambda.LMonoTy) (tr e : Core.Expression.Expr) :
-    Lambda.LExpr.substFvarsFromEnv (T := Core.CoreLParams) (Lambda.Env.mk σ) (.quant m qk nm ty tr e)
-      = .quant m qk nm ty (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) tr)
-          (Lambda.LExpr.substFvarsFromEnv (Lambda.Env.mk σ) e) := by
-  simp [Lambda.LExpr.substFvarsFromEnv]
-
-end Subst
+  exact h (label, check) hmem hattr
 
 end Strata.Hoare
 

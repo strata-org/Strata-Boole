@@ -8,10 +8,10 @@ import Strata.Languages.Core.Statement
 
 /-! # Reading the program from a goal, naming the goals
 
-Helpers shared by the tactics of `StrataBoole/HoareLogic/Hoare` and `StrataBoole/HoareLogic/Deep`: reading list, pair,
-string and identifier literals off a reduced AST, naming a goal after the path to it and the
-label of the clause it checks, splitting a conjunction while keeping that name, and clearing the
-hypotheses a lifting has consumed. This file is not a `module`, so its elaborators need no `meta`
+Helpers of the tactics of `StrataBoole/HoareLogic/Hoare`: reading list, pair, string and
+identifier literals off a reduced AST, naming a goal after the path to it and the label of the
+clause it checks, splitting a conjunction while keeping that name, and clearing the hypotheses a
+lifting has consumed. This file is not a `module`, so its elaborators need no `meta`
 phase annotations. -/
 
 namespace Strata.Lift
@@ -54,6 +54,13 @@ def isIntTy (e : Expr) : MetaM Bool := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LMonoTy.tcons, #[n, _]) => return (← strLit n) == "int"
+  | _ => return false
+
+/-- Whether a monomorphic type is `bool`. -/
+def isBoolTy (e : Expr) : MetaM Bool := do
+  let e ← whnf e
+  match e.getAppFnArgs with
+  | (``Lambda.LMonoTy.tcons, #[n, _]) => return (← strLit n) == "bool"
   | _ => return false
 
 /-- The expression of a deterministic operand, if it is one. -/

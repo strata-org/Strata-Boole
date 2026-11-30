@@ -8,10 +8,11 @@ import StrataBoole.HoareLogic.Reflect.Boole
 
 /-! # Reflection of the type-checked Core procedure
 
-`shallow_reflect` binds the type-checked Core program to `<p>_ast` and each of its procedures to
-`<name>_ast`. The literals must be the very values the type checker produced (both are computed
-and compared here), and they must compute by kernel reduction. The programs cover `havoc` and
-`assume`, `Map` types, quantifiers, nested loops, metadata and provenance. -/
+`boole_reflect` binds the type-checked Core program to `<p>_ast` and each of its procedures to
+`<name>_ast`, with the source locations of the procedures' expressions erased. The literals must
+be the very values the type checker produced, up to that erasure (both are computed and compared
+here), and they must compute by kernel reduction. The programs cover `havoc` and `assume`, `Map`
+types, quantifiers, nested loops, metadata and provenance. -/
 
 namespace Strata.ReflectTest
 
@@ -131,26 +132,28 @@ spec { requires n >= 0; ensures s >= 0; }
 #end
 
 #guard_msgs in
-shallow_reflect pickNatPgm
+boole_reflect pickNatPgm
 #guard_msgs in
-shallow_reflect sumToPgm
+boole_reflect sumToPgm
 #guard_msgs in
-shallow_reflect findMaxPgm
+boole_reflect findMaxPgm
 #guard_msgs in
-shallow_reflect loopNoStatePgm
+boole_reflect loopNoStatePgm
 #guard_msgs in
-shallow_reflect loopOneVarPgm
+boole_reflect loopOneVarPgm
 #guard_msgs in
-shallow_reflect loopNestedPgm
+boole_reflect loopNestedPgm
 
 example : Core.Procedure := sum_to_ast
 
-/-- Every procedure of the type-checked program is among the reflected literals, and
-conversely. -/
+/-- Every procedure of the type-checked program, with the locations of its expressions erased,
+is among the reflected literals, and conversely. -/
 def reflectedFaithfully (pgm : StrataDDM.Program) (asts : List Core.Procedure) : Bool :=
   match Strata.Reflect.typeCheckStr pgm with
   | .ok cp =>
-    let procs := cp.decls.filterMap fun | .proc p _ => some p | _ => none
+    let procs := cp.decls.filterMap fun
+      | .proc p _ => some (Core.Procedure.mapExprs Core.eraseLocs p)
+      | _ => none
     procs.length == asts.length && procs.all fun p => asts.any fun a => decide (p = a)
   | .error _ => false
 
@@ -168,7 +171,7 @@ def reflectedFaithfully (pgm : StrataDDM.Program) (asts : List Core.Procedure) :
 example : Core.Program := findMaxPgm_ast
 
 def programFaithful (pgm : StrataDDM.Program) (ast : Core.Program) : Bool :=
-  match Strata.Reflect.typeCheckStr pgm with
+  match Strata.Reflect.coreProgram pgm with
   | .ok cp => decide (cp = ast)
   | .error _ => false
 
@@ -204,7 +207,7 @@ spec { ensures r == twice(x); }
 #end
 
 #guard_msgs in
-shallow_reflect declsPgm
+boole_reflect declsPgm
 
 /-- info: true -/
 #guard_msgs in
@@ -218,6 +221,15 @@ example : hasKind declsPgm_ast (fun | .ax .. => true | _ => false) = true := by 
 example : hasKind declsPgm_ast (fun | .func f _ => f.body.isSome | _ => false) = true := by decide
 example : hasKind declsPgm_ast (fun | .func f _ => f.body.isNone | _ => false) = true := by decide
 example : hasKind declsPgm_ast (fun | .proc .. => true | _ => false) = true := by decide
+
+/-! Every expression of a reflected procedure has the location `Core.valueLoc`: erasing the
+locations again changes nothing. -/
+
+/-- info: [true, true, true] -/
+#guard_msgs in
+#eval [decide (Core.Procedure.mapExprs Core.eraseLocs sum_to_ast = sum_to_ast),
+       decide (Core.Procedure.mapExprs Core.eraseLocs findMax_ast = findMax_ast),
+       decide (Core.Procedure.mapExprs Core.eraseLocs loop_nested_ast = loop_nested_ast)]
 
 /-! The literal computes by kernel reduction. -/
 

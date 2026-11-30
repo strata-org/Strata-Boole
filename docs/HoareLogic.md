@@ -192,8 +192,6 @@ kernel checks that proof for each program.
 - `hoare_lift` (`StrataBoole/HoareLogic/Hoare/Lift/`) lifts the `int` and `bool`
   built-ins, `==`, `if … then … else` and `∀`/`∃` over `int` to Lean propositions.
 - Not covered yet: `call`, `exit`, loop measures, `bv`, `choose`, `bool` parameters.
-- `StrataBoole/HoareLogic/Deep/` proves the same programs against its own semantics, with
-  `core_vcgen` and `core_lift`, and also proves `choose`.
 - `max2` is proved against Strata's triple by hand (`StrataBooleTest/HoareLogic/hoare_max2.lean`):
   `contractTriple_of_core_typed`, then `block`, `block`, `ite` and `set`, side conditions
   by `native_decide`, operators lifted with Strata's lemmas and

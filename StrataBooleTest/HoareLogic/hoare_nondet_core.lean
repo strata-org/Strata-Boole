@@ -4,7 +4,7 @@
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
 import StrataBoole.HoareLogic.Reflect.Core
-import StrataBoole.HoareLogic.Deep.Delab
+import StrataBoole.HoareLogic.Delab
 import StrataBoole.HoareLogic.Hoare.Tactic
 import StrataDDM.Integration.Lean.HashCommands
 
@@ -53,7 +53,7 @@ spec {
 };
 #end
 
-#core_reflect nondetPgm
+core_reflect nondetPgm
 
 noncomputable def nondetProg : Core.Program :=
   { decls := [.proc pick .empty, .proc drift .empty] }
@@ -72,19 +72,11 @@ theorem drift_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals omega
 
-/-- info: 'Strata.HoareTest.pick_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.pick_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms pick_contract
 
-/-- info: 'Strata.HoareTest.drift_contract' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- Core.WFFactory._native.native_decide.ax_1✝,
- Core.WFFactoryArray_func_name_nodup._native.native_decide.ax_1_1✝] -/
+/-- info: 'Strata.HoareTest.drift_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms drift_contract
 
