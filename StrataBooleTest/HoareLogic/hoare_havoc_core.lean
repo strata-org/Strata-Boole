@@ -16,9 +16,9 @@ reads such a value as an `Int` or a `Bool` named like the variable, so what foll
 for any other value. `chosen` is the shape a Boole `choose` lowers to, into a local variable: an
 `assert` of an `exists`, a `havoc`, an `assume`. A Boolean parameter is read like an integer one.
 
-`havoc` asks for the value the variable held, so its value is read only for a variable that was
-declared or assigned. An output parameter that was never assigned has no type the entry knows;
-`stale` pins what is left then. -/
+`havoc` asks for the value the variable held, so its value is read for a variable whose value
+has a known type: one that was declared or assigned, or a parameter, which holds a value of its
+declared type at the entry. `unassigned` havocs an output parameter that was never assigned. -/
 
 open StrataDDM (Program)
 
@@ -67,20 +67,20 @@ spec {
   r := z;
 };
 
-procedure stale(n : int, out r : int)
+procedure unassigned(n : int, out r : int)
 spec {
   ensures [ge]: int.ge(r, n);
 }
 {
   havoc r;
-  assume [up]: int.ge(r, n);
+  assume [up]: int.gt(r, n);
 };
 #end
 
 core_reflect havocPgm
 
 noncomputable def havocProg : Core.Program :=
-  { decls := [.proc fresh .empty, .proc again .empty, .proc chosen .empty, .proc stale .empty] }
+  { decls := [.proc fresh .empty, .proc again .empty, .proc chosen .empty, .proc unassigned .empty] }
 
 theorem fresh_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple havocProg params "fresh" := by
@@ -135,23 +135,29 @@ example (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_vcs
   all_goals hoare_lift
 
-/-! `r` was never assigned, so the value `havoc r` gives it is not read, and neither is the
-condition that mentions it. -/
+/-! `r` was never assigned: the value `havoc r` gives it has the type of the value `r` held at the
+entry, which is the declared one. -/
 
 /--
 error: unsolved goals
 case ge
-F : Core.Expression.Factory
-n : Int
-σ' : Core.CoreStore
-⊢ Lambda.LExpr.denoteEval F σ' ⟪r >= n⟫ = some (Imperative.HasBool.ttVal F)
+n r : Int
+hup : r > n
+⊢ r ≥ n
 -/
 #guard_msgs in
 example (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple havocProg params "stale" := by
+    Core.Logic.Hoare.Procedure.contractTriple havocProg params "unassigned" := by
   hoare_contract
   all_goals hoare_vcs
   all_goals hoare_lift
+
+theorem unassigned_contract (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple havocProg params "unassigned" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals omega
 
 /-- info: 'Strata.HoareTest.fresh_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -164,5 +170,9 @@ example (params : Core.Logic.InitEnvWFParams) :
 /-- info: 'Strata.HoareTest.chosen_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chosen_contract
+
+/-- info: 'Strata.HoareTest.unassigned_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms unassigned_contract
 
 end Strata.HoareTest

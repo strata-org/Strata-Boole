@@ -6,6 +6,7 @@
 module
 
 public import Strata.Languages.Core.IntEvalProps
+public import Strata.Languages.Core.ProgramProps
 public import StrataBoole.HoareLogic.HoareLift
 import all Strata.Languages.Core.Factory
 import all Strata.DL.Lambda.IntBoolFactory
@@ -28,7 +29,7 @@ evaluate to integers or Booleans yields the integer or Boolean of the Lean opera
 
 Each operator lemma is Strata's `Core.eval_app2_op`, or its unary counterpart `eval_app1_op`
 here, at the operator's interpretation in the model, which is the Lean operation whenever the
-runtime factory is over `Core.Factory` (`*_opInterp_of_lookup`). The lemmas are stated for any
+runtime factory is over `Core.Factory` (`OverCore`, `*_opInterp_of_lookup`). The lemmas are stated for any
 source location on every node and with the types spelled as the lowering writes them
 (`tcons "int" []`), so that `simp` matches a reflected program without unfolding anything.
 
@@ -233,6 +234,60 @@ theorem boolEquiv_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
       @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
     (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)).symm
 
+/-! ## Factories over `Core.Factory`
+
+The factory visible at a procedure is `Core.Factory` extended with the functions and datatypes
+declared before it. Declarations are added only under names not yet taken, so the built-in names
+resolve as in `Core.Factory`, which is all the operator lemmas need. -/
+
+/-- The factory resolves every name `Core.Factory` knows to the same function. -/
+@[expose] def OverCore (factory : Lambda.Factory CoreLParams) : Prop :=
+  ∀ (x : String) (fn : Lambda.LFunc CoreLParams),
+    Core.Factory[x]? = some fn → factory[x]? = some fn
+
+theorem OverCore.core : OverCore Core.Factory := fun _ _ h => h
+
+theorem OverCore.of_eq {factory factory' : Lambda.Factory CoreLParams}
+    (h : factory = factory') (h' : OverCore factory') : OverCore factory := h ▸ h'
+
+/-- A declaration keeps the function a name resolves to. -/
+theorem addToRuntimeFactory_getElem?_of {F : Lambda.Factory CoreLParams} (d : Core.Decl)
+    {x : String} {fn : Lambda.LFunc CoreLParams} (h : F[x]? = some fn) :
+    (d.addToRuntimeFactory F)[x]? = some fn := by
+  unfold Core.Decl.addToRuntimeFactory
+  split
+  · split
+    · unfold Lambda.Factory.append
+      rw [← Array.foldl_toList]
+      exact Lambda.Factory.getElem?_foldl_pushIfNew_of _ h
+    · exact h
+  · unfold Core.Decl.addFunctionsToFactory
+    split
+    · exact Lambda.Factory.getElem?_foldl_pushIfNew_of [_] h
+    · have hmap : ∀ (l : List Core.Function) (G : Lambda.Factory CoreLParams),
+          l.foldl (fun factory f => factory.pushIfNew f.toLFunc) G =
+            (l.map (·.toLFunc)).foldl Lambda.Factory.pushIfNew G := by
+        intro l
+        induction l with
+        | nil => intro G; rfl
+        | cons a l ih => intro G; simp only [List.foldl_cons, List.map_cons, ih]
+      rw [hmap]
+      exact Lambda.Factory.getElem?_foldl_pushIfNew_of _ h
+    · exact h
+
+/-- The factory visible at a procedure is over `Core.Factory`. -/
+theorem OverCore.factoryBeforeProcedure (p : Core.Program) (procName : String) :
+    OverCore (p.factoryBeforeProcedure procName) := by
+  have hfold : ∀ (ds : List Core.Decl) {F : Lambda.Factory CoreLParams}, OverCore F →
+      OverCore (ds.foldl Core.Decl.addToRuntimeFactory F) := by
+    intro ds
+    induction ds with
+    | nil => intro F h; exact h
+    | cons d ds ih =>
+      intro F h
+      exact ih fun x fn hx => addToRuntimeFactory_getElem?_of d (h x fn hx)
+  exact hfold _ OverCore.core
+
 /-! ## Operators -/
 
 /-- **Unary operator evaluation**, after `Core.eval_app2_op`. An operator annotated `a → c`, at
@@ -280,117 +335,117 @@ variable {f : Expression.Factory} {σ : CoreStore} {m m' m'' : ExpressionMetadat
 
 /-! ### Integer arithmetic -/
 
-theorem eval_add {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_add {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Add", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) x) y) =
       some (intVal f (a + b)) :=
   Core.eval_app2_op "Int.Add" (c := .int) rfl rfl rfl hx hy
-    (Core.intAdd_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intAdd) a b)
+    (Core.intAdd_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intAdd) a b)
 
-theorem eval_sub {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_sub {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Sub", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) x) y) =
       some (intVal f (a - b)) :=
   Core.eval_app2_op "Int.Sub" (c := .int) rfl rfl rfl hx hy
-    (Core.intSub_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intSub) a b)
+    (Core.intSub_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intSub) a b)
 
-theorem eval_mul {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_mul {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Mul", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) x) y) =
       some (intVal f (a * b)) :=
   Core.eval_app2_op "Int.Mul" (c := .int) rfl rfl rfl hx hy
-    (Core.intMul_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intMul) a b)
+    (Core.intMul_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intMul) a b)
 
-theorem eval_div {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_div {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) (hb : b ≠ 0) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Div", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) x) y) =
       some (intVal f (a / b)) :=
   Core.eval_app2_op "Int.Div" (c := .int) rfl rfl rfl hx hy
-    (intDiv_opInterp_of_lookup f.model (hfac ▸ coreFactory_intDiv) a b hb)
+    (intDiv_opInterp_of_lookup f.model (hfac _ _ coreFactory_intDiv) a b hb)
 
-theorem eval_mod {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_mod {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) (hb : b ≠ 0) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Mod", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) x) y) =
       some (intVal f (a % b)) :=
   Core.eval_app2_op "Int.Mod" (c := .int) rfl rfl rfl hx hy
-    (intMod_opInterp_of_lookup f.model (hfac ▸ coreFactory_intMod) a b hb)
+    (intMod_opInterp_of_lookup f.model (hfac _ _ coreFactory_intMod) a b hb)
 
-theorem eval_neg {a : Int} (hfac : f.factory = Core.Factory)
+theorem eval_neg {a : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a)) :
     LExpr.denoteEval f σ (.app m (.op m' ⟨"Int.Neg", ()⟩ (some (tArrow tInt tInt))) x) =
       some (intVal f (-a)) :=
   eval_app1_op "Int.Neg" (a := .int) (c := .int) rfl rfl hx
-    (intNeg_opInterp_of_lookup f.model (hfac ▸ coreFactory_intNeg) a)
+    (intNeg_opInterp_of_lookup f.model (hfac _ _ coreFactory_intNeg) a)
 
 /-! ### Integer comparisons -/
 
-theorem eval_lt {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_lt {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Lt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) x) y) =
       some (boolVal f (decide (a < b))) :=
   Core.eval_app2_op "Int.Lt" (c := .bool) rfl rfl rfl hx hy
-    (Core.intLt_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intLt) a b)
+    (Core.intLt_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intLt) a b)
 
-theorem eval_le {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_le {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Le", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) x) y) =
       some (boolVal f (decide (a ≤ b))) :=
   Core.eval_app2_op "Int.Le" (c := .bool) rfl rfl rfl hx hy
-    (Core.intLe_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intLe) a b)
+    (Core.intLe_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intLe) a b)
 
-theorem eval_gt {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_gt {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Gt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) x) y) =
       some (boolVal f (decide (a > b))) :=
   Core.eval_app2_op "Int.Gt" (c := .bool) rfl rfl rfl hx hy
-    (Core.intGt_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intGt) a b)
+    (Core.intGt_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intGt) a b)
 
-theorem eval_ge {a b : Int} (hfac : f.factory = Core.Factory)
+theorem eval_ge {a b : Int} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (intVal f a))
     (hy : LExpr.denoteEval f σ y = some (intVal f b)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Int.Ge", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) x) y) =
       some (boolVal f (decide (a ≥ b))) :=
   Core.eval_app2_op "Int.Ge" (c := .bool) rfl rfl rfl hx hy
-    (Core.intGe_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_intGe) a b)
+    (Core.intGe_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intGe) a b)
 
 /-! ### Boolean connectives -/
 
-theorem eval_and {p q : Bool} (hfac : f.factory = Core.Factory)
+theorem eval_and {p q : Bool} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))
     (hy : LExpr.denoteEval f σ y = some (boolVal f q)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Bool.And", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) x) y) =
       some (boolVal f (p && q)) :=
   Core.eval_app2_op "Bool.And" (c := .bool) rfl rfl rfl hx hy
-    (Core.boolAnd_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolAnd) p q)
+    (Core.boolAnd_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolAnd) p q)
 
-theorem eval_or {p q : Bool} (hfac : f.factory = Core.Factory)
+theorem eval_or {p q : Bool} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))
     (hy : LExpr.denoteEval f σ y = some (boolVal f q)) :
     LExpr.denoteEval f σ
       (.app m (.app m' (.op m'' ⟨"Bool.Or", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) x) y) =
       some (boolVal f (p || q)) :=
   Core.eval_app2_op "Bool.Or" (c := .bool) rfl rfl rfl hx hy
-    (Core.boolOr_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolOr) p q)
+    (Core.boolOr_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolOr) p q)
 
-theorem eval_implies {p q : Bool} (hfac : f.factory = Core.Factory)
+theorem eval_implies {p q : Bool} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))
     (hy : LExpr.denoteEval f σ y = some (boolVal f q)) :
     LExpr.denoteEval f σ
@@ -398,9 +453,9 @@ theorem eval_implies {p q : Bool} (hfac : f.factory = Core.Factory)
         y) =
       some (boolVal f (!p || q)) :=
   Core.eval_app2_op "Bool.Implies" (c := .bool) rfl rfl rfl hx hy
-    (boolImplies_opInterp_of_lookup f.model (hfac ▸ coreFactory_boolImplies) p q)
+    (boolImplies_opInterp_of_lookup f.model (hfac _ _ coreFactory_boolImplies) p q)
 
-theorem eval_equiv {p q : Bool} (hfac : f.factory = Core.Factory)
+theorem eval_equiv {p q : Bool} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p))
     (hy : LExpr.denoteEval f σ y = some (boolVal f q)) :
     LExpr.denoteEval f σ
@@ -408,14 +463,14 @@ theorem eval_equiv {p q : Bool} (hfac : f.factory = Core.Factory)
         y) =
       some (boolVal f (p == q)) :=
   Core.eval_app2_op "Bool.Equiv" (c := .bool) rfl rfl rfl hx hy
-    (boolEquiv_opInterp_of_lookup f.model (hfac ▸ coreFactory_boolEquiv) p q)
+    (boolEquiv_opInterp_of_lookup f.model (hfac _ _ coreFactory_boolEquiv) p q)
 
-theorem eval_not {p : Bool} (hfac : f.factory = Core.Factory)
+theorem eval_not {p : Bool} (hfac : OverCore f.factory)
     (hx : LExpr.denoteEval f σ x = some (boolVal f p)) :
     LExpr.denoteEval f σ (.app m (.op m' ⟨"Bool.Not", ()⟩ (some (tArrow tBool tBool))) x) =
       some (boolVal f (!p)) :=
   eval_app1_op "Bool.Not" (a := .bool) (c := .bool) rfl rfl hx
-    (Core.boolNot_opInterp_of_lookup f.model (hfac ▸ Core.coreFactory_boolNot) p)
+    (Core.boolNot_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolNot) p)
 
 /-! ### Equality and conditionals -/
 

@@ -478,6 +478,34 @@ elab "hoare_typed" : tactic => withMainContext do
     at $hΓ:ident))
   bindTyped hΓ elems
 
+/-- Introduce the value each `out` parameter `x` holds at the entry as `x_entry`, typed like an
+input, with the store fact `hx`. Works on `hout : outputAsPredicate proc ρ`, with `hwf` in
+context; an `inout` parameter is among the inputs and is skipped. -/
+elab "hoare_typed_outputs" : tactic => withMainContext do
+  let hout := mkIdent `hout
+  let hwf := mkIdent `hwf
+  let proc ← argOf `hout 0
+  let procStx ← Term.exprToSyntax proc
+  let ins ← listElems (← Term.elabTerm (← `(($procStx).header.inputs.toList)) none)
+  let inNames ← ins.mapM fun e => do identName (← pairElems e).1
+  let outs ← listElems (← Term.elabTerm (← `(($procStx).header.outputs.toList)) none)
+  for e in outs, i in List.range outs.length do
+    let (x, ty) ← withMainContext (pairElems e)
+    let name ← identName x
+    if inNames.contains name then continue
+    let xId := mkIdent (Name.mkSimple (name ++ "_entry"))
+    let hId := mkIdent (Name.mkSimple ("h" ++ name))
+    let mem ← memProof i
+    let cur ← `(Strata.Hoare.output_typed $hwf:ident $hout:ident $mem)
+    if ← isIntTy ty then
+      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_int_of $cur))
+    else if ← isBoolTy ty then
+      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_bool_of $cur))
+    else
+      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident, -⟩ := $cur))
+    evalTactic (← `(tactic| try dsimp only at $hId:ident))
+  evalTactic (← `(tactic| try clear $hout:ident))
+
 /-- Introduce the entry snapshot of each `inout` parameter `x`: the store fact `hold_x` that the
 variable `old x`, which a contract's `old(x)` reads, holds the parameter's entry value. Works on
 `hold : oldInoutAsPredicate proc ρ` with the store facts of the inputs in context and the store
@@ -500,7 +528,7 @@ elab "hoare_old" : tactic => withMainContext do
   evalTactic (← `(tactic| try clear $hold:ident))
 
 /-- Lift each `requires` clause into a hypothesis `h<label>` over Lean values. Works on
-`hreq : preAsPredicate Core.Factory proc ρ`, with the fact `hfac` about the runtime factory and
+`hreq : preAsPredicate factory proc ρ`, with the fact `hfac` about the runtime factory and
 the store facts of the inputs in context. -/
 elab "hoare_requires" : tactic => withMainContext do
   let hreq := mkIdent `hreq
@@ -647,8 +675,9 @@ elab "hoare_nondet_values" : tactic => do
 
 /-- Open the hypothesis `hpre` of the entry implication, `entryPre proc F ρ`. The environment `ρ`
 is taken apart and its runtime factory replaced by `F`, so that every evaluation in the goal is
-at `F`, which `hfac` says is over `Core.Factory`. The inputs are introduced as typed variables,
-then the snapshots of the `inout` parameters and the `requires` clauses. -/
+at `F`, which `hcore` says is over `Core.Factory`. The inputs are introduced as typed variables,
+then the entry values of the outputs, the snapshots of the `inout` parameters and the `requires`
+clauses. -/
 elab "hoare_open_pre" : tactic => withMainContext do
   let hpre := mkIdent `hpre
   let some decl := (← getLCtx).findFromUserName? `hpre | throwError "hoare: no hypothesis `hpre`"
@@ -660,24 +689,30 @@ elab "hoare_open_pre" : tactic => withMainContext do
   let f := mkIdent `f
   let hF := mkIdent `hF
   let hfac := mkIdent `hfac
+  let hcore := mkIdent `hcore
   let hwf := mkIdent `hwf
   let hreq := mkIdent `hreq
   let hold := mkIdent `hold
   let hin := mkIdent `hin
+  let hout := mkIdent `hout
   let hΓ := mkIdent `hΓ
   evalTactic (← `(tactic| (
-    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, -⟩, $hwf:ident, $hF:ident⟩ := $hpre:ident
+    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, $hout:ident⟩, -, $hwf:ident,
+      $hF:ident⟩ := $hpre:ident
     have $hΓ:ident := Strata.Hoare.inputs_typed $hwf:ident $hin:ident
     rcases $ρ:ident with ⟨$σ₀:ident, $f:ident⟩
     dsimp only at $hF:ident
     subst $f:ident
     try dsimp only at $hfac:ident
+    have $hcore:ident := Strata.Hoare.overCore_of_entry $hfac:ident
     try dsimp only at $hwf:ident
     try dsimp only at $hΓ:ident
     try dsimp only at $hreq:ident
     try dsimp only at $hold:ident
+    try dsimp only at $hout:ident
     try clear $hin:ident
     hoare_typed
+    hoare_typed_outputs
     hoare_old
     hoare_requires)))
 
@@ -790,8 +825,9 @@ elab "hoare_tag_clauses" : tactic => do
   setGoals gs
 
 /-- Drop what the lifting has consumed: store facts, evaluations, state updates, typing of
-arbitrary values, trivial hypotheses, the facts about the runtime factory, and the semantic
-objects nothing refers to any more. -/
+arbitrary values, trivial hypotheses, the facts about the runtime factory, the entry values of
+the outputs and the semantic objects nothing refers to any more. A condition that was not read is
+kept as its evaluation. -/
 elab "hoare_clear" : tactic => do
   let heads : List Name := [``Imperative.UpdateState, ``Imperative.InitState,
     ``Imperative.HasVal.valueOfTy, ``Imperative.HasVal.valueOfStoredTy,
@@ -799,7 +835,7 @@ elab "hoare_clear" : tactic => do
     ``Core.Logic.Hoare.Procedure.preAsPredicate, ``Core.Logic.Hoare.Procedure.oldInoutAsPredicate,
     ``Core.Logic.Hoare.Procedure.inputAsPredicate, ``Strata.Hoare.typedVars,
     ``Strata.Hoare.loopInv, ``Strata.Hoare.ClauseHolds, ``Strata.Hoare.agreeExcept,
-    ``Imperative.SemanticStore, ``Core.CoreStore, ``Imperative.Env,
+    ``Strata.Hoare.Eval.OverCore, ``Imperative.SemanticStore, ``Core.CoreStore, ``Imperative.Env,
     ``Lambda.ModeledFactory, ``Imperative.PureExpr.Factory,
     ``Core.Logic.InitEnvWFParams, ``Imperative.Logic.InitEnvWFParams,
     ``Lambda.SemValue, ``Imperative.PureExpr.Val, ``Core.Logic.DenoteValuation]
@@ -813,6 +849,14 @@ elab "hoare_clear" : tactic => do
         let fty ← instantiateMVars (← f.getDecl).type
         if fty.isConstOf ``Core.CoreStore || fty.isAppOf ``Imperative.SemanticStore then
           return true
+    -- the entry value of an output, when nothing mentions it
+    if d.userName.toString.endsWith "_entry" then return true
+    -- a condition the lifting could not read is still a fact about the run
+    if let some (_, _, rhs) := ty.eq? then
+      if rhs.isAppOfArity ``Option.some 2 then
+        let v := rhs.getArg! 1
+        if v.isAppOf ``Imperative.HasBool.ttVal || v.isAppOf ``Imperative.HasBool.ffVal then
+          return false
     noiseByHead heads eqHeads d
 
 /-! ## The final goals
@@ -914,19 +958,12 @@ macro_rules
 
 /-! ## The pipeline -/
 
-/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. The program must declare no
-function before the procedure: the conditions are then read over `Core.Factory`. -/
+/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. -/
 syntax "hoare_contract" : tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| hoare_contract) => `(tactic| (
-      refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) ?hfuns
-        (fun F => ?_)
-      case hfuns =>
-        first
-          | decide
-          | fail "hoare: a function is declared before this procedure, so its conditions are \
-              not read over `Core.Factory`; this is not supported yet"
+      refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) (fun F => ?_)
       apply Strata.Hoare.vc_entry
       hoare_wp
       hoare_check_supported))
@@ -974,6 +1011,6 @@ macro_rules
         | (hoare_eval at *; try subst_vars)
         | hoare_nondet_values
       hoare_assume
-      hoare_post))
+      hoare_post <;> try assumption))
 
 end Strata.Hoare

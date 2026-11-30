@@ -18,12 +18,12 @@ public import Strata.Languages.Core.ProgramProps
 around the procedure body wrapped in a block, with conditions read over the factory visible at
 the procedure. The lemmas here read both ends:
 
-* `contract_intro` states that triple over `Core.Factory`, for a program that declares no
-  function before the procedure, from `entryPre`: the contract's precondition, a store that
-  holds values of the runtime factory, and the runtime factory itself as a variable `F`, which
-  no statement changes;
-* `entryPre` then gives a typed binding for every input (`inputs_typed`) and the `requires`
-  clauses (`requires_eval`);
+* `contract_intro` states that triple from `entryPre`: the contract's precondition, the axioms
+  declared before the procedure, a store that holds values of the runtime factory, and the
+  runtime factory itself as a variable `F`, which no statement changes and which resolves the
+  built-in names as `Core.Factory` does (`overCore_of_entry`);
+* `entryPre` then gives a typed binding for every input (`inputs_typed`) and every output
+  (`output_typed`), and the `requires` clauses (`requires_eval`);
 * `contractPost` is one `checkAsPredicate` per non-free `ensures` (`contractPost_intro`).
 
 Conditions go through `holds_iff`, the reading of `DenoteBasedInterp` under a runtime factory
@@ -45,14 +45,16 @@ variable {factory : Lambda.Factory Core.CoreLParams}
 
 /-! ## Entry -/
 
-/-- What the rules know at the entry of a procedure: the contract's precondition, a store that
-holds values of the runtime factory, and the runtime factory, named `F`. -/
-@[expose] def entryPre (proc : Core.Procedure) (F : Core.Expression.Factory) : Pred :=
-  fun ρ => Procedure.contractPre Core.Factory proc ρ ∧
+/-- What the rules know at the entry of the procedure `procName` of `p`: the contract's
+precondition over the factory visible at the procedure, the axioms declared before it, a store
+that holds values of the runtime factory, and the runtime factory, named `F`. -/
+@[expose] def entryPre (p : Core.Program) (procName : String) (proc : Core.Procedure)
+    (F : Core.Expression.Factory) : Pred :=
+  fun ρ => Procedure.contractPre (p.factoryBeforeProcedure procName) proc ρ ∧
+    Core.Specification.AxiomsBeforeProcedureDecl procName p ρ ∧
     Imperative.WellFormedStore ρ.store ρ.factory ∧ ρ.factory = F
 
-/-- A contract from the triple the rules prove: over `Core.Factory`, which is the factory visible
-at a procedure no function declaration precedes, and from `entryPre` at every runtime factory.
+/-- A contract from the triple the rules prove, from `entryPre` at every runtime factory.
 Every admitted entry has a store of values of its runtime factory (`of_storeWF_pre`), and the
 runtime factory may be fixed because the triple quantifies over the entries
 (`of_forall_entryFactory`). -/
@@ -61,23 +63,24 @@ theorem contract_intro (p : Core.Program) (params : InitEnvWFParams) (procName :
     (hproc : p.findProcByString? procName = some proc)
     (hbody : proc.body = .structured bss opq)
     (hchecksTyped : Procedure.contractChecksTyped proc)
-    (hfuns : (p.declsBeforeProcedure procName).all fun d =>
-      match d with
-      | .func _ _ | .recFuncBlock _ _ => false
-      | .type (.data _) _ => false
-      | _ => true)
     (h : ∀ F : Core.Expression.Factory, Triple p.findProcByString? params
-      (entryPre proc F) [Imperative.Stmt.block "" bss #[]]
-      (Procedure.contractPost Core.Factory proc))
+      (entryPre p procName proc F) [Imperative.Stmt.block "" bss #[]]
+      (Procedure.contractPost (p.factoryBeforeProcedure procName) proc)
+      (factory := p.factoryBeforeProcedure procName))
     (hmono : proc.header.typeArgs = [] := by first | rfl | decide) :
     Procedure.contractTriple p params procName := by
-  refine Procedure.contractTriple_of_core_typed p params procName proc bss hproc hbody
+  refine Procedure.contractTriple_of_core_typed_axioms p params procName proc bss hproc hbody
     hchecksTyped ?_ hmono
-  rw [Core.Program.factoryBeforeProcedure_eq_core_of_noFunctions hfuns]
   refine Core.Logic.Hoare.of_storeWF_pre _ params
     (Core.Logic.Hoare.of_forall_entryFactory _ params fun F => ?_)
   exact Core.Logic.Hoare.consequence _ params (h F)
-    (fun _ hρ => ⟨hρ.1.1, hρ.1.2, hρ.2⟩) (fun _ h => h)
+    (fun _ hρ => ⟨hρ.1.1.1, hρ.1.1.2, hρ.1.2, hρ.2⟩) (fun _ h => h)
+
+/-- The runtime factory of an entry is over `Core.Factory`. -/
+theorem overCore_of_entry {p : Core.Program} {procName : String}
+    {F : Lambda.Factory Core.CoreLParams} (hfac : F = p.factoryBeforeProcedure procName) :
+    Eval.OverCore F :=
+  Eval.OverCore.of_eq hfac (Eval.OverCore.factoryBeforeProcedure p procName)
 
 /-! ## Reading conditions -/
 
@@ -231,6 +234,16 @@ theorem inputs_typed {proc : Core.Procedure} {ρ : Imperative.Env Core.Expressio
     (hin : Procedure.inputAsPredicate proc ρ) : typedVars proc.header.inputs.toList ρ := by
   intro id ty hmem
   obtain ⟨v, hv, hty⟩ := hin id ty hmem
+  exact ⟨v, hv, hwf id v hv, hty⟩
+
+/-- An output of a procedure is a typed binding of a well-formed entry store. -/
+theorem output_typed {proc : Core.Procedure} {ρ : Imperative.Env Core.Expression}
+    (hwf : Imperative.WellFormedStore ρ.store ρ.factory)
+    (hout : Procedure.outputAsPredicate proc ρ)
+    {id : Core.Expression.Ident} {ty : Lambda.LMonoTy}
+    (hmem : (id, ty) ∈ proc.header.outputs.toList) :
+    ∃ v, ρ.store id = some v ∧ v.tc = ρ.factory.model.tcInterp ∧ Procedure.valueHasType ty v := by
+  obtain ⟨v, hv, hty⟩ := hout id ty hmem
   exact ⟨v, hv, hwf id v hv, hty⟩
 
 /-- A `requires` clause evaluates to `true` at the entry. -/
