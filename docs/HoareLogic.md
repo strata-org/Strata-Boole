@@ -241,8 +241,18 @@ kernel checks that proof for each program.
   `if *` and `while *` included (`StrataBoole/HoareLogic/Hoare/`), and leave one goal per
   `assert`, invariant and `ensures`, named after its clause.
 - `hoare_lift` (`StrataBoole/HoareLogic/Hoare/Lift/`) lifts the `int` and `bool`
-  built-ins, `==`, `if … then … else` and `∀`/`∃` over `int` to Lean propositions.
-- Not covered yet: `call`, `exit`, loop measures, `bv`, `choose`, `bool` parameters.
+  built-ins, `==`, `if … then … else` and `∀`/`∃` over `int` to Lean propositions. A value
+  of any other type and an operator without a Lean counterpart are read in the model, and
+  the goal is then generalized over the model, so they end as type and function variables.
+  The axioms and the function definitions declared before the procedure are hypotheses.
+- Also covered: `exit` at the end of its block, `call` of a procedure without a body,
+  `bool` parameters, `bv` literals.
+- `sum_of_slice` of the dalek benchmark is proved
+  (`StrataBooleTest/HoareLogic/dalek_lift.lean`), its goals closed by lean-smt's `smt`.
+  `Scalar_add` is declared without a body there, which lowers to an abstract procedure:
+  its contract is trusted.
+- Not covered yet: `call` of a procedure with a body, `inout` arguments of a call, loop
+  measures, the `bv` operators, `choose`.
 - `max2` is proved against Strata's triple by hand (`StrataBooleTest/HoareLogic/hoare_max2.lean`):
   `contractTriple_of_core_typed`, then `block`, `block`, `ite` and `set`, side conditions
   by `native_decide`, operators lifted with Strata's lemmas (`IntEvalProps`,
