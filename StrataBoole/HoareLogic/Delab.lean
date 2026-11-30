@@ -5,6 +5,7 @@
 -/
 import Lean
 import Strata.Languages.Core.Procedure
+import StrataBoole.HoareLogic.Hoare.Lift.Denote
 
 /-! # Reading Core ASTs in goals
 
@@ -12,7 +13,9 @@ Delaborators that print the Core AST inside goals in Core's own notation:
 
 * an expression `Lambda.LExpr …` as `⟪m >= x || m == y⟫`;
 * a statement, or a list of statements, as `⟦m := x; assert [l]: m >= y⟧`;
-* a procedure as its Core declaration, `⟦procedure max2(x : int, …) spec { … } { … }⟧`.
+* a procedure as its Core declaration, `⟦procedure max2(x : int, …) spec { … } { … }⟧`;
+* the values of a Core type `T` in a model as `⟦T⟧ᵛ`, and a model's interpretation of an
+  operator `f` at the arguments `a`, `b` as `f a b`.
 
 Built-in operators print infix (`+`, `<=`, `==`, `&&`, `==>`, …). Any other operator,
 or a function, prints as a call `f(a, b)`. The type annotations the translator puts on
@@ -137,6 +140,8 @@ syntax:max "⟪" core_expr "⟫" : term
 syntax:max "⟦" sepBy(core_stmt, ";", "; ") "⟧" : term
 /-- A Core procedure, displayed. -/
 syntax:max "⟦" core_proc "⟧" : term
+/-- The values of a Core type in a model. -/
+syntax:max "⟦" core_type "⟧ᵛ" : term
 
 section
 open Lean.PrettyPrinter.Parenthesizer
@@ -581,5 +586,38 @@ def delabStmts : Delab := whenPPOption getPPCore do
 def delabProc : Delab := whenPPOption getPPCore do
   let p ← coreProc
   `(⟦$p:core_proc⟧)
+
+/-! ## Values of a model
+
+The lifting reads a condition as a proposition over the values of the model of the runtime
+factory. The type of the values of a Core type `T` prints as `⟦T⟧ᵛ`, and the model's
+interpretation of an operator as the operator's name applied to its arguments. The conversions
+between `Int` or `Bool` and the values of `int` or `bool` are identities and are not printed. -/
+
+@[delab app.Lambda.TyDenote]
+def delabTyDenote : Delab := whenPPOption getPPCore do
+  let e ← getExpr
+  guard (e.getAppNumArgs == 3)
+  let t ← withNaryArg 2 coreType
+  `(⟦$t⟧ᵛ)
+
+@[delab app.Lambda.Interp.opInterp]
+def delabOpInterp : Delab := whenPPOption getPPCore do
+  let e ← getExpr
+  let n := e.getAppNumArgs
+  guard (n ≥ 6)
+  let some name := strLit? (e.getArg! 4) | failure
+  let f := mkIdent ((name.splitOn ".").foldl Name.str .anonymous)
+  let mut args : Array Term := #[]
+  for i in [6:n] do
+    args := args.push (← withNaryArg i delab)
+  if args.isEmpty then `($f) else `($f $args*)
+
+open Lean.PrettyPrinter in
+@[app_unexpander Strata.Hoare.Denote.toInt, app_unexpander Strata.Hoare.Denote.toBool,
+  app_unexpander Strata.Hoare.Denote.ofInt, app_unexpander Strata.Hoare.Denote.ofBool]
+def unexpandConversion : Unexpander
+  | `($_ $x) => `($x)
+  | _ => throw ()
 
 end Strata.Hoare.Delab

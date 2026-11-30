@@ -167,6 +167,52 @@ private theorem denote_fvar_bool_abbr [TyConstrInterp.AllInhabited tc] {σ : Cor
   rw [hr]
   rfl
 
+private theorem denote_forall_iff {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body .bool)
+    (h : LExpr.HasTypeA Δ (.quant m .all name (some qty) tr body) .bool) :
+    ((LExpr.denote tc op fv vt bv (.quant m .all name (some qty) tr body) .bool h : Bool) = true)
+      ↔ ∀ v : TyDenote tc vt qty,
+          (LExpr.denote tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
+  constructor
+  · intro hall v
+    refine Classical.byContradiction fun hv => ?_
+    have hf := Lambda.denote_quant_all_false bv hb h v (Bool.eq_false_iff.mpr hv)
+    rw [hf] at hall
+    exact Bool.false_ne_true hall
+  · intro hall
+    exact Lambda.denote_quant_all_true bv hb h (fun x => hall x)
+
+private theorem denote_exists_iff {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body .bool)
+    (h : LExpr.HasTypeA Δ (.quant m .exist name (some qty) tr body) .bool) :
+    ((LExpr.denote tc op fv vt bv (.quant m .exist name (some qty) tr body) .bool h : Bool) = true)
+      ↔ ∃ v : TyDenote tc vt qty,
+          (LExpr.denote tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
+  constructor
+  · intro hex
+    refine Classical.byContradiction fun hnone => ?_
+    have hall : ∀ x : TyDenote tc vt qty,
+        (LExpr.denote tc op fv vt (.cons x bv) body .bool hb : Bool) = false :=
+      fun x => Bool.eq_false_iff.mpr (fun hx => hnone ⟨x, hx⟩)
+    rw [Lambda.denote_quant_exist_false bv hb h hall] at hex
+    exact Bool.false_ne_true hex
+  · rintro ⟨v, hv⟩
+    exact Lambda.denote_quant_exist_true bv hb h v hv
+
+private theorem denote_fvar_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore}
+    {x : CoreIdent} {T : LMonoTy} {a : TyDenote tc vt T}
+    (hx : σ x = some ⟨tc, T.substTyVars vt, a⟩)
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
+    LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.fvar m x (some T)) T h = a := by
+  rw [Lambda.denote_fvar]
+  show ValStore.fvarVal (T := CoreLParams) tc σ x (T.substTyVars vt) = a
+  simp only [ValStore.fvarVal, hx, Option.bind_some]
+  have hr : (⟨tc, T.substTyVars vt, a⟩ : SemValue).read tc (T.substTyVars vt) = some a :=
+    SemValue.read_self _
+  rw [hr]
+  rfl
+
 end Nodes
 
 /-! ## Leaves, equality, conditionals and binders -/
@@ -499,6 +545,144 @@ theorem denote_not (hfac : Eval.OverCore f.factory) (h₁ : LExpr.HasTypeA Δ e�
 
 end Operators
 
+/-! ## Operators that are not built in, and values of other sorts
+
+A function the program declares, or a built-in function with no Lean operation here, is read as
+its interpretation in the model, applied to the denotations of its arguments. A variable of a
+type other than `int` and `bool` is read as the value of that type the store binds it to
+(`Eval.sortVal`), and equality, conditionals and quantifiers are read at any type.
+
+These lemmas match the nodes the lemmas above match. Each asks that the operator is not one of
+`builtinOps`, or the type not `int` or `bool`, so that the lemmas above apply where they can.
+
+An argument of such an operator is marked `arg`. At `int` or `bool` the mark is where the
+denotation is read as an `Int` or a `Bool` again (`arg_int`, `arg_bool`); elsewhere it is
+dropped once the reading is done. -/
+
+/-- The operators read as Lean operations. -/
+@[expose] def builtinOps : List String :=
+  ["Int.Add", "Int.Sub", "Int.Mul", "Int.Div", "Int.Mod", "Int.Neg", "Int.Lt", "Int.Le",
+   "Int.Gt", "Int.Ge", "Bool.And", "Bool.Or", "Bool.Implies", "Bool.Equiv", "Bool.Not"]
+
+/-- An argument of an operator that is not built in, or an operand at a type other than `int`
+and `bool`. -/
+@[expose] def arg {tc : TyConstrInterp} {vt : TyVarVal} {T : LMonoTy} (x : TyDenote tc vt T) :
+    TyDenote tc vt T := x
+
+/-- A `Bool` as a value of the sort `bool`. -/
+@[expose] def ofBool {tc : TyConstrInterp} {vt : TyVarVal} (b : Bool) : TyDenote tc vt tBool := b
+
+theorem arg_int {tc : TyConstrInterp} {vt : TyVarVal} (x : TyDenote tc vt tInt) :
+    arg x = ofInt (toInt x) := rfl
+
+theorem arg_bool {tc : TyConstrInterp} {vt : TyVarVal} (x : TyDenote tc vt tBool) :
+    arg x = ofBool (toBool x) := rfl
+
+theorem toInt_ofInt {tc : TyConstrInterp} {vt : TyVarVal} (v : Int) :
+    toInt (ofInt (tc := tc) (vt := vt) v) = v := rfl
+
+theorem toBool_ofBool {tc : TyConstrInterp} {vt : TyVarVal} (b : Bool) :
+    toBool (ofBool (tc := tc) (vt := vt) b) = b := rfl
+
+section Opaque
+
+variable {tc : TyConstrInterp} {op : OpInterp tc} {fv : FreeVarVal CoreLParams tc} {vt : TyVarVal}
+variable {Δ : List LMonoTy} {bv : BVarVal tc vt Δ}
+variable {m m' m'' : ExpressionMetadata}
+
+/-- A constant that is not built in: its interpretation. -/
+theorem denote_op0 {name : String} {c : LMonoTy} (_hname : name ∉ builtinOps)
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.op m ⟨name, ()⟩ (some c)) c) :
+    LExpr.denote tc op fv vt bv (.op m ⟨name, ()⟩ (some c)) c h = op name (c.substTyVars vt) := by
+  rw [Lambda.denote_op]
+
+/-- A unary operator that is not built in: its interpretation at the argument. -/
+theorem denote_op1 {name : String} {a c : LMonoTy} {e : Expression.Expr}
+    (_hname : name ∉ builtinOps) (h₁ : LExpr.HasTypeA Δ e a)
+    (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨name, ()⟩ (some (tArrow a c))) e) c) :
+    LExpr.denote tc op fv vt bv (.app m (.op m' ⟨name, ()⟩ (some (tArrow a c))) e) c h
+      = (op name ((tArrow a c).substTyVars vt) : TyDenote tc vt a → TyDenote tc vt c)
+          (arg (LExpr.denote tc op fv vt bv e a h₁)) :=
+  denote_app1 fv vt bv h₁ h
+
+/-- A binary operator that is not built in: its interpretation at the arguments. -/
+theorem denote_op2 {name : String} {a b c : LMonoTy} {e₁ e₂ : Expression.Expr}
+    (_hname : name ∉ builtinOps) (h₁ : LExpr.HasTypeA Δ e₁ a) (h₂ : LExpr.HasTypeA Δ e₂ b)
+    (h : LExpr.HasTypeA Δ
+      (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (tArrow a (tArrow b c)))) e₁) e₂) c) :
+    LExpr.denote tc op fv vt bv
+        (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (tArrow a (tArrow b c)))) e₁) e₂) c h
+      = (op name ((tArrow a (tArrow b c)).substTyVars vt)
+          : TyDenote tc vt a → TyDenote tc vt b → TyDenote tc vt c)
+          (arg (LExpr.denote tc op fv vt bv e₁ a h₁)) (arg (LExpr.denote tc op fv vt bv e₂ b h₂)) :=
+  denote_app2 fv vt bv h₁ h₂ h
+
+/-- A variable of any type, read from a store that binds it to a value of that type. -/
+theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
+    {T : LMonoTy} {a : TyDenote tc vt T} (_hT : T ≠ tInt ∧ T ≠ tBool)
+    (hx : σ x = some ⟨tc, T.substTyVars vt, a⟩)
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
+    LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.fvar m x (some T)) T h = a :=
+  denote_fvar_sort vt bv hx h
+
+open Classical in
+/-- Equality of two operands at a type other than `int` and `bool`. -/
+theorem denote_eq_sort {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
+    (h₁ : LExpr.HasTypeA Δ e₁ τ) (h₂ : LExpr.HasTypeA Δ e₂ τ) (_hτ : τ ≠ tInt ∧ τ ≠ tBool)
+    (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) tBool) :
+    toBool (LExpr.denote tc op fv vt bv (.eq m e₁ e₂) tBool h)
+      = decide (arg (LExpr.denote tc op fv vt bv e₁ τ h₁)
+        = arg (LExpr.denote tc op fv vt bv e₂ τ h₂)) := by
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  exact denote_eq_iff fv vt bv h₁ h₂ h
+
+/-- A conditional expression at a type other than `int` and `bool`. -/
+theorem denote_ite_sort {τ : LMonoTy} {c t e : Expression.Expr}
+    (hc : LExpr.HasTypeA Δ c tBool) (ht : LExpr.HasTypeA Δ t τ) (he : LExpr.HasTypeA Δ e τ)
+    (_hτ : τ ≠ tInt ∧ τ ≠ tBool) (h : LExpr.HasTypeA Δ (.ite m c t e) τ) :
+    LExpr.denote tc op fv vt bv (.ite m c t e) τ h
+      = cond (toBool (LExpr.denote tc op fv vt bv c tBool hc))
+          (arg (LExpr.denote tc op fv vt bv t τ ht)) (arg (LExpr.denote tc op fv vt bv e τ he)) :=
+  Lambda.denote_ite (bvarVal := bv) hc ht he h
+
+/-- The innermost bound variable. -/
+theorem denote_bvar_zero {τ : LMonoTy} {τs : List LMonoTy} {bv : BVarVal tc vt τs}
+    {x : TyDenote tc vt τ} (h : LExpr.HasTypeA (T := CoreLParams) (τ :: τs) (.bvar m 0) τ) :
+    LExpr.denote tc op fv vt (.cons x bv) (.bvar m 0) τ h = x := by
+  rw [Lambda.denote_bvar]
+  rfl
+
+/-- A bound variable of an enclosing binder. -/
+theorem denote_bvar_succ {τ τ' : LMonoTy} {τs : List LMonoTy} {bv : BVarVal tc vt τs}
+    {x : TyDenote tc vt τ'} {i : Nat}
+    (h : LExpr.HasTypeA (T := CoreLParams) (τ' :: τs) (.bvar m (i + 1)) τ)
+    (h' : LExpr.HasTypeA (T := CoreLParams) τs (.bvar m i) τ) :
+    LExpr.denote tc op fv vt (.cons x bv) (.bvar m (i + 1)) τ h
+      = LExpr.denote tc op fv vt bv (.bvar m i) τ h' := by
+  rw [Lambda.denote_bvar, Lambda.denote_bvar]
+  rfl
+
+/-- A universal quantifier over a type other than `int`. -/
+theorem denote_forall_sort {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .all name (some qty) tr body) tBool) :
+    (toBool (LExpr.denote tc op fv vt bv (.quant m .all name (some qty) tr body) tBool h) = true)
+      = ∀ v : TyDenote tc vt qty,
+          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true :=
+  propext (denote_forall_iff fv vt bv hb h)
+
+/-- An existential quantifier over a type other than `int`. -/
+theorem denote_exists_sort {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .exist name (some qty) tr body) tBool) :
+    (toBool (LExpr.denote tc op fv vt bv (.quant m .exist name (some qty) tr body) tBool h) = true)
+      = ∃ v : TyDenote tc vt qty,
+          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true :=
+  propext (denote_exists_iff fv vt bv hb h)
+
+end Opaque
+
 /-! ## From evaluation to denotation
 
 `Lambda.LExpr.denoteEval` first asks that the store bind every free variable to a value of the
@@ -543,6 +727,13 @@ theorem var_bool {F : Expression.Factory} {x : CoreIdent} {p : Bool}
     (hx : σ x = some (Eval.boolVal F p)) :
     BoundIn σ F.model.tcInterp (.fvar m x (some tBool)) :=
   fvar hx rfl rfl
+
+/-- A variable bound to a value of its type in the model of the factory. -/
+theorem var_sort {F : Expression.Factory} {x : CoreIdent} {T : LMonoTy}
+    {a : TyDenote F.model.tcInterp F.tyVarVal T} (hx : σ x = some (Eval.sortVal F T a))
+    (hT : (T.substTyVars F.tyVarVal).toMonoTy = T) :
+    BoundIn σ F.model.tcInterp (.fvar m x (some T)) :=
+  fvar hx rfl (by rw [hT])
 
 theorem app {f a : Expression.Expr} (hf : BoundIn σ tc f) (ha : BoundIn σ tc a) :
     BoundIn σ tc (.app m f a) := by
@@ -622,6 +813,73 @@ theorem eval_tt_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Express
         LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty) = true) :=
   evalBool_eq_denote hb hty
+
+/-- `evalBool_eq_denote` for a condition that fails: the guard of an `else` branch or of a
+loop's exit. -/
+theorem eval_ff_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expression.Expr}
+    (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
+    (Core.Expression.eval F σ e = some (Imperative.HasBool.ffVal F)) =
+      (toBool (letI := F.model.allInhabited
+        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+          F.tyVarVal .nil e tBool hty) = false) :=
+  evalBool_eq_denote hb hty
+
+/-- **From evaluation to denotation, at any type.** An expression whose free variables the
+store binds, at their annotations, evaluates to the value it denotes. -/
+theorem eval_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expression.Expr}
+    {T : LMonoTy} {v : Expression.Val} (hb : BoundIn σ F.model.tcInterp e)
+    (hty : LExpr.HasTypeA [] e T) (hg : T.IsGround) :
+    (Core.Expression.eval F σ e = some v) =
+      (v = Eval.sortVal F T (letI := F.model.allInhabited
+        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+          F.tyVarVal .nil e T hty)) := by
+  have hd : ValStore.Defines σ F.model.tcInterp e := by
+    intro x hx
+    rw [getVars_eq_freeVars_idents] at hx
+    obtain ⟨⟨x', ty⟩, hmem, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨w, hw, htc, -⟩ := hb.bound x' ty hmem
+    exact ⟨w, hw, htc⟩
+  have hann : LExpr.annotateFvars (ValStore.ann σ) e = e :=
+    LExpr.annotateFvars_eq_self e (fun x ty hx => by
+      obtain ⟨w, hw, -, hty⟩ := hb.bound x ty hx
+      exact ⟨_, hty, by simp [ValStore.ann, hw]⟩)
+  have key : ∀ (e' : Expression.Expr) (he : e' = e) (h : LExpr.HasTypeA [] e' T),
+      (letI := F.model.allInhabited
+       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+         F.tyVarVal .nil e' T h) =
+      (letI := F.model.allInhabited
+       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+         F.tyVarVal .nil e T hty) := by
+    intro e' he h; subst he; rfl
+  have hty' : LExpr.HasTypeA [] (LExpr.annotateFvars (ValStore.ann σ) e) T := by
+    rw [hann]; exact hty
+  have hev : Core.Expression.eval F σ e = some (Eval.sortVal F T (letI := F.model.allInhabited
+      LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        F.tyVarVal .nil e T hty)) := by
+    show LExpr.denoteEval F σ e = _
+    rw [LExpr.denoteEval_of_hasTypeA (T := CoreLParams) hd hty' hg]
+    unfold LExpr.denoteEvalResult
+    rw [key _ hann hty']
+  rw [hev]
+  exact propext ⟨fun h => (Option.some.inj h).symm, fun h => by rw [h]⟩
+
+/-- `eval_eq_denote` at `int`: the value is an integer of the factory. -/
+theorem eval_eq_denote_int {F : Expression.Factory} {σ : CoreStore} {e : Expression.Expr}
+    {v : Expression.Val} (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tInt) :
+    (Core.Expression.eval F σ e = some v) =
+      (v = Eval.intVal F (toInt (letI := F.model.allInhabited
+        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+          F.tyVarVal .nil e tInt hty))) :=
+  eval_eq_denote hb hty rfl
+
+/-- `eval_eq_denote` at `bool`: the value is a Boolean of the factory. -/
+theorem eval_eq_denote_bool {F : Expression.Factory} {σ : CoreStore} {e : Expression.Expr}
+    {v : Expression.Val} (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
+    (Core.Expression.eval F σ e = some v) =
+      (v = Eval.boolVal F (toBool (letI := F.model.allInhabited
+        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+          F.tyVarVal .nil e tBool hty))) :=
+  eval_eq_denote hb hty rfl
 
 end Strata.Hoare.Denote
 

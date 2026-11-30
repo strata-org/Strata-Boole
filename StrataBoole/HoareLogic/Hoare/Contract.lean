@@ -140,6 +140,23 @@ theorem typed_bool_of {f : Core.Expression.Factory} {σ : Core.CoreStore}
   obtain ⟨p, rfl⟩ := Eval.value_bool htc hty
   exact ⟨p, hv⟩
 
+/-- A typed binding at any type, with the value of that type in place of the bound value. -/
+theorem typed_sort_of {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {T : Lambda.LMonoTy}
+    (h : ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧ Procedure.valueHasType T v) :
+    ∃ a : Lambda.TyDenote f.model.tcInterp f.tyVarVal T, σ x = some (Eval.sortVal f T a) := by
+  obtain ⟨v, hv, htc, hty⟩ := h
+  obtain ⟨a, rfl⟩ := Eval.value_sort htc hty
+  exact ⟨a, hv⟩
+
+/-- The converse of `typed_sort_of`, for a type that names its own sort. -/
+theorem typed_of_sort {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {T : Lambda.LMonoTy}
+    {a : Lambda.TyDenote f.model.tcInterp f.tyVarVal T} (h : σ x = some (Eval.sortVal f T a))
+    (hT : (T.substTyVars f.tyVarVal).toMonoTy = T) :
+    ∃ v, σ x = some v ∧ v.tc = f.model.tcInterp ∧ Procedure.valueHasType T v :=
+  ⟨_, h, rfl, hT⟩
+
 /-- The converse of `typed_int_of`: an integer of the factory is a typed binding. -/
 theorem typed_of_int {f : Core.Expression.Factory} {σ : Core.CoreStore}
     {x : Core.Expression.Ident} {a : Int} (h : σ x = some (Eval.intVal f a)) :
@@ -170,6 +187,34 @@ theorem valueOfTy_bool {f : Core.Expression.Factory} {v : Core.Expression.Val}
   obtain ⟨htc, hs⟩ := h
   rw [hty] at hs
   exact Eval.value_bool htc (Option.some.inj hs).symm
+
+/-- A value of a declared type is a value of that type in the model: what a `var` of a type
+other than `int` and `bool` binds without an initializer. -/
+theorem valueOfTy_sort {f : Core.Expression.Factory} {v : Core.Expression.Val}
+    {ty : Core.Expression.Ty} {T : Lambda.LMonoTy} (hty : ty.toMonoType? = some T)
+    (h : Imperative.HasVal.valueOfTy (P := Core.Expression) f v ty) :
+    ∃ a : Lambda.TyDenote f.model.tcInterp f.tyVarVal T, v = Eval.sortVal f T a := by
+  obtain ⟨htc, hs⟩ := h
+  rw [hty] at hs
+  exact Eval.value_sort htc (Option.some.inj hs).symm
+
+/-- A value of the type of a stored value of the type `T` is a value of `T`: what `havoc`
+assigns to a variable of a type other than `int` and `bool`. -/
+theorem valueOfStoredTy_sort {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {v : Core.Expression.Val} {T : Lambda.LMonoTy}
+    {a : Lambda.TyDenote f.model.tcInterp f.tyVarVal T} (hx : σ x = some (Eval.sortVal f T a))
+    (h : Imperative.HasVal.valueOfStoredTy (P := Core.Expression) f σ x v) :
+    ∃ b : Lambda.TyDenote f.model.tcInterp f.tyVarVal T, v = Eval.sortVal f T b := by
+  obtain ⟨prev, ty, hprev, ⟨-, hp⟩, htc, hs⟩ := h
+  rw [hx] at hprev
+  obtain rfl := Option.some.inj hprev
+  have hsort : v.sort.toMonoTy = (T.substTyVars f.tyVarVal).toMonoTy :=
+    Option.some.inj (hs.symm.trans hp)
+  have hv : v.sort = T.substTyVars f.tyVarVal := Lambda.LSort.toMonoTy_injective hsort
+  obtain ⟨tc, s, val⟩ := v
+  obtain rfl : tc = f.model.tcInterp := htc
+  obtain rfl : s = T.substTyVars f.tyVarVal := hv
+  exact ⟨val, rfl⟩
 
 /-- A value of the type of a stored integer is an integer of the factory: what `havoc` assigns
 to an integer variable. -/

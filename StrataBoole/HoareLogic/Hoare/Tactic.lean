@@ -148,9 +148,9 @@ def writtenNames (body : Expr) : TacticM (List Expr) := do
       out := out ++ [x]
   return out
 
-/-- The typed variables of a loop statement, as the list `loopInv` takes: the integer and
-Boolean variables among `written` that the loop mentions and does not declare, each once, in
-order of first occurrence. A variable the body does not write needs no binding: the frame keeps
+/-- The typed variables of a loop statement, as the list `loopInv` takes: the variables among
+`written` that the loop mentions and does not declare, each once, in order of first
+occurrence. A variable the body does not write needs no binding: the frame keeps
 its entry value. -/
 def loopGamma (loop : Expr) (written : List String) : TacticM Expr := do
   let (vars, decls) ← stmtsVars (← mkListLit (← inferType loop) [loop])
@@ -161,7 +161,6 @@ def loopGamma (loop : Expr) (written : List String) : TacticM Expr := do
   for (x, ty) in vars do
     let name ← identName x
     if seen.contains name || decls.contains name || !written.contains name then continue
-    unless (← isIntTy ty) || (← isBoolTy ty) do continue
     seen := seen ++ [name]
     elems := elems ++ [mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero]) identTy monoTy x ty]
   mkListLit (mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) identTy monoTy) elems
@@ -423,17 +422,22 @@ macro_rules
         | apply Strata.Hoare.Denote.BoundIn.abs
         | (apply Strata.Hoare.Denote.BoundIn.var_int; hoare_disch)
         | (apply Strata.Hoare.Denote.BoundIn.var_bool; hoare_disch)
+        | (apply Strata.Hoare.Denote.BoundIn.var_sort
+           case hx => hoare_disch
+           case hT => rfl)
       first
         | done
-        | fail "hoare: a variable of the condition is not an integer or a Boolean the store binds"))
+        | fail "hoare: the store does not bind a variable of the condition to a value of its type"))
 
-/-- Read the denotation of a condition, leaving a proposition over `Int` and `Bool`. A typing
-witness is found by type checking, a variable's slot by `hoare_disch`. A division or remainder
-under a binder is read only when its divisor is a non-zero literal. -/
+/-- Read the denotation of a condition, leaving a proposition over Lean values: `Int`, `Bool`,
+the values of the other types in the model, and the model's interpretation of the operators
+that are not built in. A typing witness is found by type checking, a variable's slot by
+`hoare_disch`. A division or remainder under a binder is read only when its divisor is a
+non-zero literal. -/
 syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
-      simp (config := { index := false })
+      (simp (config := { index := false })
         (disch := first
           | exact Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)
           | hoare_disch
@@ -452,6 +456,13 @@ macro_rules
          Strata.Hoare.Denote.denote_var_int, Strata.Hoare.Denote.denote_var_bool,
          Strata.Hoare.Denote.denote_bvar_zero_int, Strata.Hoare.Denote.denote_bvar_succ_int,
          Strata.Hoare.Denote.denote_forall_int, Strata.Hoare.Denote.denote_exists_int,
+         Strata.Hoare.Denote.denote_op0, Strata.Hoare.Denote.denote_op1,
+         Strata.Hoare.Denote.denote_op2, Strata.Hoare.Denote.denote_var_sort,
+         Strata.Hoare.Denote.denote_eq_sort, Strata.Hoare.Denote.denote_ite_sort,
+         Strata.Hoare.Denote.denote_bvar_zero, Strata.Hoare.Denote.denote_bvar_succ,
+         Strata.Hoare.Denote.denote_forall_sort, Strata.Hoare.Denote.denote_exists_sort,
+         Strata.Hoare.Denote.arg_int, Strata.Hoare.Denote.arg_bool,
+         Strata.Hoare.Denote.toInt_ofInt, Strata.Hoare.Denote.toBool_ofBool,
          Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,
          Strata.Hoare.Eval.not_decide_eq,
          Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
@@ -459,17 +470,25 @@ macro_rules
          decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide, Bool.cond_decide,
          beq_iff_eq, Classical.not_not, Strata.Hoare.Eval.not_or_eq_imp,
          Strata.Hoare.Eval.eq_false_or_eq_imp,
-         true_or, or_true, true_and, and_true] $[$loc:location]?)
+         true_or, or_true, true_and, and_true] $[$loc:location]?
+       try dsimp only [Strata.Hoare.Denote.arg] $[$loc:location]?))
 
-/-- Whether an expression of the AST has a binder, after reduction. -/
-partial def hasBinder (e : Expr) : MetaM Bool := do
+/-- Whether an expression is read through its denotation: it has a binder, an operator that is
+not built in, or a variable of a type other than `int` and `bool`. -/
+partial def needsDenote (e : Expr) : MetaM Bool := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LExpr.abs, _) | (``Lambda.LExpr.quant, _) => return true
-  | (``Lambda.LExpr.app, #[_, _, f, a]) => return (← hasBinder f) || (← hasBinder a)
-  | (``Lambda.LExpr.eq, #[_, _, a, b]) => return (← hasBinder a) || (← hasBinder b)
+  | (``Lambda.LExpr.op, #[_, _, o, _]) =>
+    return !Strata.Hoare.Denote.builtinOps.contains (← identName o)
+  | (``Lambda.LExpr.fvar, #[_, _, _, ty]) =>
+    match (← whnf ty).getAppFnArgs with
+    | (``Option.some, #[_, t]) => return !((← isIntTy t) || (← isBoolTy t))
+    | _ => return false
+  | (``Lambda.LExpr.app, #[_, _, f, a]) => return (← needsDenote f) || (← needsDenote a)
+  | (``Lambda.LExpr.eq, #[_, _, a, b]) => return (← needsDenote a) || (← needsDenote b)
   | (``Lambda.LExpr.ite, #[_, _, c, t, f]) =>
-    return (← hasBinder c) || (← hasBinder t) || (← hasBinder f)
+    return (← needsDenote c) || (← needsDenote t) || (← needsDenote f)
   | _ => return false
 
 /-- The expression of a condition `eval F σ e = some _`, if the proposition is one. -/
@@ -482,7 +501,7 @@ def condExpr? (ty : Expr) : Option Expr :=
   | none => none
 
 /-- Read the condition `h : eval F σ e = some (ttVal F)` as a proposition over Lean values: by
-evaluation, or through its denotation when it has a binder. -/
+evaluation, or through its denotation when evaluation cannot read it (`needsDenote`). -/
 elab "hoare_read_hyp " h:ident : tactic => withMainContext do
   let some decl := (← getLCtx).findFromUserName? h.getId
     | throwError "hoare: no hypothesis `{h.getId}`"
@@ -490,9 +509,14 @@ elab "hoare_read_hyp " h:ident : tactic => withMainContext do
     | throwError "hoare: not a condition{indentExpr decl.type}"
   -- Without recovery: a side condition that fails must fail the reading, not be admitted.
   Tactic.withoutRecover do
-    if ← hasBinder e then
+    if ← needsDenote e then
+      -- The lemma is chosen here: telling `ttVal F` from `ffVal F` by unification is slow.
+      let isFalse := (← instantiateMVars decl.type).consumeMData.find?
+        (·.isAppOf ``Imperative.HasBool.ffVal) |>.isSome
+      let lemma := mkIdent (if isFalse then ``Strata.Hoare.Denote.eval_ff_eq_denote
+        else ``Strata.Hoare.Denote.eval_tt_eq_denote)
       evalTactic (← `(tactic| (
-        replace $h:ident := Eq.mp (Strata.Hoare.Denote.eval_tt_eq_denote (by hoare_bound)
+        replace $h:ident := Eq.mp ($lemma (by hoare_bound)
           (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $h:ident
         hoare_denote at $h:ident)))
     else
@@ -504,7 +528,7 @@ elab "hoare_read_goal" : tactic => withMainContext do
   let ty ← instantiateMVars (← getMainTarget)
   let some e := condExpr? ty | throwError "hoare: not a condition{indentExpr ty}"
   Tactic.withoutRecover do
-    if ← hasBinder e then
+    if ← needsDenote e then
       evalTactic (← `(tactic| (
         refine Eq.mpr (Strata.Hoare.Denote.eval_tt_eq_denote (by hoare_bound)
           (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) ?_
@@ -515,8 +539,8 @@ elab "hoare_read_goal" : tactic => withMainContext do
 /-! ## Opening a verification condition -/
 
 /-- Destructure the hypothesis `h`, the conjunction left by unfolding a typed-binding predicate
-over the bindings `elems`, into one `Int` or `Bool` and one store fact per variable, named after
-the variable; a variable of another type keeps its value under its name. -/
+over the bindings `elems`, into one value and one store fact per variable, named after the
+variable: an `Int`, a `Bool`, or a value of the variable's type in the model. -/
 def bindTyped (h : Ident) (elems : List Expr) : TacticM Unit := do
   let n := elems.length
   for e in elems, i in List.range n do
@@ -531,7 +555,7 @@ def bindTyped (h : Ident) (elems : List Expr) : TacticM Unit := do
     else if ← isBoolTy ty then
       evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_bool_of $cur))
     else
-      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident, -⟩ := $cur))
+      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_sort_of $cur))
     unless last do evalTactic (← `(tactic| replace $h:ident := ($h:ident).2))
   evalTactic (← `(tactic| try clear $h:ident))
 
@@ -572,7 +596,7 @@ elab "hoare_typed_outputs" : tactic => withMainContext do
     else if ← isBoolTy ty then
       evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_bool_of $cur))
     else
-      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident, -⟩ := $cur))
+      evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_sort_of $cur))
     evalTactic (← `(tactic| try dsimp only at $hId:ident))
   evalTactic (← `(tactic| try clear $hout:ident))
 
@@ -704,8 +728,8 @@ def nondetVarName (ty : Expr) : TacticM (Option String) := do
       return some (← identName (dty.getArg! 2))
   return none
 
-/-- Read the value a `havoc` or an uninitialized `var` wrote: an `Int` or a `Bool` named like
-the variable, primed until the name is new. A `havoc` needs the value stored before it, so this
+/-- Read the value a `havoc` or an uninitialized `var` wrote: an `Int`, a `Bool` or a value of
+the variable's type in the model, named like the variable, primed until the name is new. A `havoc` needs the value stored before it, so this
 runs between the rounds of evaluation; the value of a `havoc` on a variable nothing is known
 about stays as it is. Fails if it reads nothing. -/
 elab "hoare_nondet_values" : tactic => do
@@ -737,6 +761,8 @@ elab "hoare_nondet_values" : tactic => do
             | have $hv:ident := Strata.Hoare.valueOfStoredTy_bool (by hoare_disch) $hStx
             | have $hv:ident := Strata.Hoare.valueOfTy_int rfl $hStx
             | have $hv:ident := Strata.Hoare.valueOfTy_bool rfl $hStx
+            | have $hv:ident := Strata.Hoare.valueOfStoredTy_sort (by hoare_disch) $hStx
+            | have $hv:ident := Strata.Hoare.valueOfTy_sort rfl $hStx
             | fail "no reading"
           obtain ⟨$xId:ident, $hv:ident⟩ := $hv:ident
           try clear $hStx
@@ -745,6 +771,74 @@ elab "hoare_nondet_values" : tactic => do
       (fun _ => pure false)
     if read then progress := true
   unless progress do throwError "hoare: no nondeterministic value to read"
+
+/-- The value of an assignment or a declaration whose right-hand side evaluation cannot read:
+the hypothesis `hev : eval F σ e = some v` gives `v` as the value `e` denotes, an `Int`, a
+`Bool` or a value of the type of `e` in the model. Fails if it reads nothing. -/
+elab "hoare_denote_values" : tactic => do
+  let g ← getMainGoal
+  let hs ← g.withContext do
+    let mut hs : List FVarId := []
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let ty := (← instantiateMVars d.type).consumeMData
+      let some (_, lhs, rhs) := ty.eq? | continue
+      unless lhs.isAppOf ``Imperative.PureExpr.eval || lhs.isAppOf ``Lambda.LExpr.denoteEval do
+        continue
+      unless rhs.isAppOfArity ``Option.some 2 && (rhs.getArg! 1).isFVar do continue
+      let some e := lhs.getAppArgs.back? | continue
+      if ← needsDenote e then hs := hs ++ [d.fvarId]
+    return hs
+  let mut progress := false
+  for fv in hs do
+    let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
+    let hv := mkIdent `hv
+    let read ← Tactic.tryCatch
+      (Tactic.withoutRecover do
+        evalTactic (← `(tactic| (
+          first
+            | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote_int (by hoare_bound)
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $hStx
+            | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote_bool (by hoare_bound)
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $hStx
+            | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote (by hoare_bound)
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)) rfl) $hStx
+          try clear $hStx
+          try hoare_denote at $hv:ident
+          subst $hv:ident)))
+        pure true)
+      (fun _ => pure false)
+    if read then progress := true
+  unless progress do throwError "hoare: no value to read through a denotation"
+
+/-- Read the conditions evaluation left as they were, `h : eval F σ e = some (ttVal F)`, once
+the values of the run are known: a clause of a callee's contract, an invariant, a guard. -/
+elab "hoare_read_conditions" : tactic => do
+  let g ← getMainGoal
+  let hs ← g.withContext do
+    let mut hs : List FVarId := []
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let ty := (← instantiateMVars d.type).consumeMData
+      let some (_, lhs, rhs) := ty.eq? | continue
+      unless lhs.isAppOf ``Imperative.PureExpr.eval || lhs.isAppOf ``Lambda.LExpr.denoteEval do
+        continue
+      unless rhs.isAppOfArity ``Option.some 2 do continue
+      let v := rhs.getArg! 1
+      unless v.isAppOf ``Imperative.HasBool.ttVal || v.isAppOf ``Imperative.HasBool.ffVal do
+        continue
+      hs := hs ++ [d.fvarId]
+    return hs
+  -- A hypothesis is read under a name of its own, since a later one may shadow its name.
+  let tmp := `hcond_read
+  for fv in hs do
+    let g ← getMainGoal
+    let orig ← g.withContext do pure (← fv.getDecl).userName
+    replaceMainGoal [← g.rename fv tmp]
+    evalTactic (← `(tactic| try hoare_read_hyp $(mkIdent tmp):ident))
+    let g ← getMainGoal
+    let cur ← g.withContext do pure ((← getLCtx).findFromUserName? tmp)
+    if let some d := cur then replaceMainGoal [← g.rename d.fvarId orig]
 
 /-- Read the value an `out` argument of a call held before the call: the hypothesis
 `hprev<i> : σ x = some v` that `hoare_open_call` introduces is rewritten with what the run says
@@ -1107,6 +1201,7 @@ macro_rules
         | hoare_split_and
         | exact Strata.Hoare.typed_of_int (by hoare_disch)
         | exact Strata.Hoare.typed_of_bool (by hoare_disch)
+        | exact Strata.Hoare.typed_of_sort (by hoare_disch) rfl
         | fail "hoare: the binding is not determined"))
 
 /-- The clauses of a loop invariant: one goal per `invariant`. -/
@@ -1167,6 +1262,7 @@ macro_rules
       all_goals first
         | exact Strata.Hoare.slot_typed_int (by assumption)
         | exact Strata.Hoare.slot_typed_bool (by assumption)
+        | exact Strata.Hoare.slot_typed_sort (by assumption) rfl
         | skip))
 
 /-- Dispatch a final goal on its shape. -/
@@ -1233,7 +1329,9 @@ macro_rules
         | (hoare_eval at *; try subst_vars)
         | hoare_nondet_values
         | hoare_read_prev
+        | hoare_denote_values
       hoare_assume
-      hoare_post <;> try assumption))
+      hoare_read_conditions
+      hoare_post <;> try with_reducible assumption))
 
 end Strata.Hoare

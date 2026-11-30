@@ -8,13 +8,13 @@ import StrataBoole.HoareLogic.Delab
 import StrataBoole.HoareLogic.Hoare.Tactic
 import StrataDDM.Integration.Lean.HashCommands
 
-/-! # The maximum of a map's first `n` entries: not read yet
+/-! # The maximum of a map's first `n` entries
 
-The procedure reads `nums[0]` and `nums[i]`, applications of `select`. Every statement has an
-execution, since the model of the runtime factory interprets `select`, so the rules apply and
-the verification conditions are generated. The lifting has no lemma for `select`, though, so a
-condition that reads the map stays an evaluation; the invariant `above` at the entry of the loop
-is pinned below as it is left. The procedure becomes provable once the lifting reads maps. -/
+The procedure reads `nums[0]` and `nums[i]`, applications of `select` to a map. `select` is not
+an operator the lifting has a Lean operation for, so it is read as what the model of the runtime
+factory interprets it as: `select nums i` below is that interpretation at the value of `nums`,
+a value of the type `Map int int` in the model, and at the integer `i`. The conditions hold
+whatever `select` is, so they are closed without a fact about maps. -/
 
 open StrataDDM (Program)
 
@@ -64,24 +64,43 @@ elab "report_goal " tag:ident : tactic => do
     if (← g.getTag) == tag.getId then throwError "left unread:\n{g}"
   throwError "no goal named `{tag.getId}`"
 
+set_option maxHeartbeats 2000000 in
+theorem findMax_contract (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple findMaxProg params "findMax" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals first | omega | grind
+
+/-! The invariant `above` after an iteration that took the `then` branch, as the lifting leaves
+it. -/
+
 /--
 error: left unread:
-case above
+case step.then.above
 F : Core.Expression.Factory
+nums : ⟦Map (int) (int)⟧ᵛ
 n : Int
 hnonempty : n > 0
-σ' : Core.CoreStore
-⊢ Lambda.LExpr.denoteEval F (Imperative.dropVars [] σ')
-      ⟪forall __q0 : int :: 0 <= __q0 && __q0 < i ==> max >= select(nums, __q0)⟫ =
-    some (Imperative.HasBool.ttVal F)
+i max maxIndex : Int
+hbounds : 1 ≤ i ∧ i ≤ n
+habove : ∀ (v : Int), 0 ≤ v ∧ v < i → max ≥ select nums v
+hwitness : (0 ≤ maxIndex ∧ maxIndex < i) ∧ max = select nums maxIndex
+hguard✝ : i < n
+hguard : select nums i > max
+⊢ ∀ (v : Int), 0 ≤ v ∧ v < i + 1 → select nums i ≥ select nums v
 -/
 #guard_msgs in
+set_option maxHeartbeats 2000000 in
 example (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple findMaxProg params "findMax" := by
   hoare_contract
   all_goals hoare_vcs
-  -- the entry of the loop: its three invariants
-  focus hoare_lift
-  report_goal above
+  all_goals hoare_lift
+  report_goal step.then.above
+
+/-- info: 'Strata.HoareTest.findMax_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms findMax_contract
 
 end Strata.HoareTest

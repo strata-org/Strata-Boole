@@ -391,6 +391,13 @@ theorem slot_typed_bool {f : Core.Expression.Factory} {σ : Core.CoreStore}
     ∃ v, σ x = some v ∧ Procedure.valueHasType (.tcons "bool" []) v :=
   ⟨_, h, rfl⟩
 
+theorem slot_typed_sort {f : Core.Expression.Factory} {σ : Core.CoreStore}
+    {x : Core.Expression.Ident} {T : Lambda.LMonoTy}
+    {a : Lambda.TyDenote f.model.tcInterp f.tyVarVal T} (h : σ x = some (Eval.sortVal f T a))
+    (hT : (T.substTyVars f.tyVarVal).toMonoTy = T) :
+    ∃ v, σ x = some v ∧ Procedure.valueHasType T v :=
+  ⟨_, h, hT⟩
+
 end Strata.Hoare
 
 end -- public section

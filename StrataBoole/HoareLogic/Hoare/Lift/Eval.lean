@@ -56,6 +56,26 @@ abbrev intVal (f : Expression.Factory) (a : Int) : Expression.Val :=
 abbrev boolVal (f : Expression.Factory) (p : Bool) : Expression.Val :=
   SemValue.ofBool f.model.tcInterp p
 
+/-- A value of the type `T` in the model of the runtime factory `f`, as a value of `f`: the
+form a variable of a type other than `int` and `bool` holds. -/
+abbrev sortVal (f : Expression.Factory) (T : LMonoTy)
+    (a : TyDenote f.model.tcInterp f.tyVarVal T) : Expression.Val :=
+  ⟨f.model.tcInterp, T.substTyVars f.tyVarVal, a⟩
+
+/-- A value of the factory `f` whose sort is that of the type `T` is a value of `T` in the
+model of `f`. -/
+theorem value_sort {f : Expression.Factory} {v : Expression.Val} {T : LMonoTy}
+    (hv : v.tc = f.model.tcInterp) (hs : v.sort.toMonoTy = T) :
+    ∃ a : TyDenote f.model.tcInterp f.tyVarVal T, v = sortVal f T a := by
+  obtain ⟨tc, s, val⟩ := v
+  obtain rfl : tc = f.model.tcInterp := hv
+  obtain rfl : s.toMonoTy = T := hs
+  have hsort : s.toMonoTy.substTyVars f.tyVarVal = s := LSort.toMonoTy_substTyVars _ s
+  unfold sortVal TyDenote
+  generalize s.toMonoTy.substTyVars f.tyVarVal = s' at hsort ⊢
+  subst hsort
+  exact ⟨val, rfl⟩
+
 /-- A value whose sort is `bool` is a Boolean. -/
 theorem exists_ofBool {v : SemValue} (hs : v.sort.toMonoTy = tBool) :
     ∃ p, v = SemValue.ofBool v.tc p := by
