@@ -88,6 +88,54 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
+Obligation: spec_parse_rec_terminates_0
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_1
+Property: assert
+Result: ❓ unknown
+
+Obligation: spec_parse_rec_terminates_2
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_3
+Property: assert
+Result: ❓ unknown
+
+Obligation: spec_parse_rec_terminates_4
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_5
+Property: assert
+Result: ❓ unknown
+
+Obligation: spec_parse_rec_terminates_6
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_7
+Property: assert
+Result: ❓ unknown
+
+Obligation: spec_parse_rec_terminates_8
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_9
+Property: assert
+Result: ❓ unknown
+
+Obligation: spec_parse_rec_terminates_10
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_11
+Property: assert
+Result: ❓ unknown
+
 Obligation: spec_parse_rec_body_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
@@ -143,54 +191,6 @@ Result: ✅ pass
 Obligation: spec_parse_rec_body_calls_Sequence.select_13
 Property: out-of-bounds access check
 Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_1
-Property: assert
-Result: ❓ unknown
-
-Obligation: spec_parse_rec_terminates_2
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_3
-Property: assert
-Result: ❓ unknown
-
-Obligation: spec_parse_rec_terminates_4
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_5
-Property: assert
-Result: ❓ unknown
-
-Obligation: spec_parse_rec_terminates_6
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_7
-Property: assert
-Result: ❓ unknown
-
-Obligation: spec_parse_rec_terminates_8
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_9
-Property: assert
-Result: ❓ unknown
-
-Obligation: spec_parse_rec_terminates_10
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_11
-Property: assert
-Result: ❓ unknown
 
 Obligation: leb128_low7_seed_post_ensures_bv_calls_option..val_0
 Property: assert
@@ -257,6 +257,54 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
+Obligation: spec_parse_rec_terminates_0
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_1
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_2
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_3
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_4
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_5
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_6
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_7
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_8
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_9
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_10
+Property: assert
+Result: ✅ pass
+
+Obligation: spec_parse_rec_terminates_11
+Property: assert
+Result: ✅ pass
+
 Obligation: spec_parse_rec_body_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
@@ -311,54 +359,6 @@ Result: ✅ pass
 
 Obligation: spec_parse_rec_body_calls_Sequence.select_13
 Property: out-of-bounds access check
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_1
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_2
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_3
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_4
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_5
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_6
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_7
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_8
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_9
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_10
-Property: assert
-Result: ✅ pass
-
-Obligation: spec_parse_rec_terminates_11
-Property: assert
 Result: ✅ pass
 -/
 #guard_msgs in

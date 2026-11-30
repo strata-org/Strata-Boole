@@ -143,20 +143,20 @@ Obligation: seq_empty_bv64_seed_ensures_8_1950
 Property: assert
 Result: ✅ pass
 
-Obligation: reconstruct_body_calls_Sequence.select_0
-Property: out-of-bounds access check
-Result: ✅ pass
-
-Obligation: reconstruct_body_calls_Sequence.drop_1
-Property: out-of-bounds access check
-Result: ✅ pass
-
 Obligation: reconstruct_terminates_0
 Property: assert
 Result: ✅ pass
 
 Obligation: reconstruct_terminates_1
 Property: assert
+Result: ✅ pass
+
+Obligation: reconstruct_body_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: reconstruct_body_calls_Sequence.drop_1
+Property: out-of-bounds access check
 Result: ✅ pass
 -/
 #guard_msgs in
@@ -166,9 +166,8 @@ example : Strata.smtVCsCorrectBoole seqSlicingSeed := by
   gen_smt_vcs_boole
   all_goals (try grind)
 
--- Shape test: Sequence.select on an empty sequence currently produces no
--- out-of-bounds precondition VC (that guard is tracked separately).
--- The ensures clause passes because the result is unconstrained.
+-- Selecting from an empty sequence fails its bounds obligation.
+-- The result is unconstrained, so the ensures clause remains unknown.
 private def seqOutOfBoundsSeed : StrataDDM.Program :=
 #strata
 program Boole;
@@ -185,9 +184,9 @@ spec {
 /-- info:
 Obligation: set_v_calls_Sequence.select_0
 Property: out-of-bounds access check
-Result: ❓ unknown
+Result: ❌ fail
 
-Obligation: seq_oob_seed_ensures_0_4990
+Obligation: seq_oob_seed_ensures_0_4917
 Property: assert
 Result: ❓ unknown-/
 #guard_msgs in
