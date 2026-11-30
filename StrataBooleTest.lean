@@ -81,6 +81,7 @@ import StrataBooleTest.HoareLogic.boole_globals
 import StrataBooleTest.HoareLogic.boole_exit
 import StrataBooleTest.HoareLogic.boole_call
 import StrataBooleTest.HoareLogic.boole_functions
+import StrataBooleTest.HoareLogic.boole_smt
 import StrataBooleTest.HoareLogic.dalek_lift
 import StrataBooleTest.HoareLogic.demo_pipeline
 import StrataBooleTest.option_native

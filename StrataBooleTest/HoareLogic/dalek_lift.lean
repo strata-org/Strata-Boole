@@ -4,6 +4,8 @@
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
 import StrataBoole.HoareLogic.Pipeline
+import Smt
+import Smt.Real
 
 /-! # `sum_of_slice` from dalek-lite, against `Core.Logic.Hoare`
 
@@ -12,15 +14,20 @@ trusted callee `Scalar_add` is declared without a body, where the generated prog
 body that assumes its `ensures`. A procedure without a body is lowered to an abstract procedure,
 which a call reads through its contract.
 
-`Scalar_add` meets its contract by definition. `sum_of_slice` is proved. Its conditions are read
-as propositions over the values of the model: `scalars` is a value of
-`Sequence (Sequence (bv 8))`, and `Sequence.length`, `is_canonical_scalar`, `nat.toInt` and the
-other functions are the model's interpretations. The axioms declared before the procedure are
+`Scalar_add` meets its contract by definition. `sum_of_slice` is proved, twice.
+
+Its conditions are goals about uninterpreted types and functions: `scalars` is a value of the
+type variable `Sequence_Sequence_bv8`, and `Sequence.length`, `is_canonical_scalar`, `nat.toInt`
+and the other functions are function variables. The axioms declared before the procedure are
 hypotheses, named after the axioms, and so are the definitions of the functions (`<name>_def`);
-a sequence has a length that is not negative. Two conditions are arithmetic. The other five are
-closed from the axioms and the definitions: the two axioms that relate `nat.toInt` and
-`nat.fromInt` make a `nat` the `nat` of its integer, so no reasoning about the remainder is
-needed. -/
+a sequence has a length that is not negative.
+
+* `sum_of_slice_contract` closes every condition with `smt [*]`: cvc5 finds the proof and Lean
+  replays it.
+* `sum_of_slice_contract_by_hand` closes them without a solver. Two conditions are arithmetic.
+  The other five follow from the axioms and the definitions by rewriting: the two axioms that
+  relate `nat.toInt` and `nat.fromInt` make a `nat` the `nat` of its integer, so no reasoning
+  about the remainder is needed. -/
 
 open Strata
 
@@ -127,8 +134,21 @@ theorem sum_of_slice_contract (params : Core.Logic.InitEnvWFParams) :
   hoare_contract
   all_goals hoare_vcs
   all_goals hoare_lift
+  all_goals smt [*]
+
+/-- info: 'Strata.DalekLift.sum_of_slice_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sum_of_slice_contract
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 4000000 in
+theorem sum_of_slice_contract_by_hand (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple dalekPgm_ast params "sum_of_slice" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
   -- the bounds of the index, at the entry and after a step
-  all_goals first | omega | skip
+  any_goals omega
   -- entry, `inv_6`: the sum of no scalars
   · have h0 := nat_fromInt_toInt 0 (by omega)
     rw [sum_of_scalars_unfold, ite_eq_left h0, h0]
@@ -155,8 +175,8 @@ theorem sum_of_slice_contract (params : Core.Logic.InitEnvWFParams) :
     rw [scalar_congruent_nat_def, scalar_as_canonical_def, u8_32_as_group_canonical_def,
       ← scalar_as_nat_def, hacc]
 
-/-- info: 'Strata.DalekLift.sum_of_slice_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.DalekLift.sum_of_slice_contract_by_hand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms sum_of_slice_contract
+#print axioms sum_of_slice_contract_by_hand
 
 end Strata.DalekLift

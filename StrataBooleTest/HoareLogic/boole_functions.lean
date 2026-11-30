@@ -51,8 +51,10 @@ boole_reflect functionsPgm
 /--
 error: unsolved goals
 case lt
-F : Core.Expression.Factory
-x : Int
+small : Int → Bool
+twice : Int → Int
+both : Int → Int → Bool
+limit x : Int
 hsm : small x = true
 small_def : ∀ (x : Int), small x = true ↔ x < 10
 twice_def : ∀ (x : Int), twice x = x + x

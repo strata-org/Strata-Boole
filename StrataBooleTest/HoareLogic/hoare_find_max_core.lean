@@ -12,8 +12,8 @@ import StrataDDM.Integration.Lean.HashCommands
 
 The procedure reads `nums[0]` and `nums[i]`, applications of `select` to a map. `select` is not
 an operator the lifting has a Lean operation for, so it is read as what the model of the runtime
-factory interprets it as: `select nums i` below is that interpretation at the value of `nums`,
-a value of the type `Map int int` in the model, and at the integer `i`. The conditions hold
+factory interprets it as, and the goal is then generalized over the model: `select` below is a
+function variable, and `nums` a value of the type variable `Map_int_int`. The conditions hold
 whatever `select` is, so they are closed without a fact about maps. -/
 
 open StrataDDM (Program)
@@ -78,8 +78,10 @@ it. -/
 /--
 error: left unread:
 case step.then.above
-F : Core.Expression.Factory
-nums : ⟦Map (int) (int)⟧ᵛ
+Map_int_int : Type
+inst : Nonempty Map_int_int
+select : Map_int_int → Int → Int
+nums : Map_int_int
 n : Int
 hnonempty : n > 0
 i max maxIndex : Int

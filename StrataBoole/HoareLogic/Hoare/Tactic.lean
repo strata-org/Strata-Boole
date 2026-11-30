@@ -348,6 +348,76 @@ macro_rules
 
 /-! ## Lifting -/
 
+/-- The name of an identifier, if it is a literal one. -/
+def identName? (e : Expr) : MetaM (Option String) := do
+  try return some (← identName e) catch _ => return none
+
+/-- A proof of `σ x = some v` and the value `v`: a fact of the context about the slot, or the
+slot read through what made the store, an update, a declaration, the projection at a block's
+exit or an agreement outside a write set. The walk is direct, one lemma per step. -/
+partial def readSlot (σ x : Expr) : MetaM (Expr × Expr) := do
+  let some xName ← identName? x | throwError "hoare: not a literal identifier{indentExpr x}"
+  let lctx ← getLCtx
+  -- a fact about this slot
+  for d in lctx do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    if let some (_, lhs, rhs) := ty.eq? then
+      if lhs.isApp && lhs.appFn! == σ && rhs.isAppOfArity ``Option.some 2 then
+        if (← identName? lhs.appArg!) == some xName then return (d.toExpr, rhs.appArg!)
+  -- the projection at a block's exit
+  if σ.isAppOfArity ``Imperative.dropVars 4 then
+    let D := σ.getArg! 2
+    let σ₀ := σ.getArg! 3
+    let names ← (← listElems D).mapM identName
+    if names.contains xName then throwError "hoare: the slot `{xName}` was dropped"
+    let (p, v) ← readSlot σ₀ x
+    let hnot ← mkDecideProof (← mkAppM ``Not #[← mkAppM ``Membership.mem #[D, x]])
+    let step ← mkAppOptM ``Strata.Hoare.Eval.dropVars_of_not_mem #[D, σ₀, x, hnot]
+    return (← mkEqTrans step p, v)
+  for d in lctx do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    -- an update or a declaration
+    for (rel, self, other) in
+        [(``Imperative.UpdateState, ``Strata.Hoare.Eval.UpdateState.at_self,
+            ``Strata.Hoare.Eval.UpdateState.at_other_val),
+         (``Imperative.InitState, ``Strata.Hoare.Eval.InitState.at_self,
+            ``Strata.Hoare.Eval.InitState.at_other_val)] do
+      if ty.isAppOfArity rel 5 && ty.getArg! 4 == σ then
+        let y := ty.getArg! 2
+        let some yName ← identName? y | continue
+        if yName == xName then
+          return (← mkAppM self #[d.toExpr], ty.getArg! 3)
+        let (p, v) ← readSlot (ty.getArg! 1) x
+        let hne ← mkDecideProof (← mkAppM ``Ne #[y, x])
+        return (← mkAppM other #[d.toExpr, hne, p], v)
+    -- an agreement outside a write set
+    if ty.isAppOfArity ``Strata.Hoare.agreeExcept 3 && ty.getArg! 1 == σ then
+      let M := ty.getArg! 0
+      let names ← (← listElems M).mapM identName
+      unless names.contains xName do
+        let (p, v) ← readSlot (ty.getArg! 2) x
+        let hnot ← mkDecideProof (← mkAppM ``Not #[← mkAppM ``Membership.mem #[M, x]])
+        let step ← mkAppM ``Strata.Hoare.agreeExcept_read #[d.toExpr, hnot]
+        return (← mkEqTrans step p, v)
+  throwError "hoare: the slot `{xName}` is not known"
+
+/-- Close a store slot goal `σ x = some v` with `readSlot`, when the value the slot holds is of
+the form the goal asks for. -/
+elab "hoare_slot" : tactic => withMainContext do
+  let g ← getMainGoal
+  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  let some (_, lhs, rhs) := ty.eq? | throwError "hoare: not a store slot"
+  unless lhs.isApp && rhs.isAppOfArity ``Option.some 2 do throwError "hoare: not a store slot"
+  let σ := lhs.appFn!
+  unless σ.isFVar || σ.isAppOfArity ``Imperative.dropVars 4 do
+    throwError "hoare: not a store slot"
+  let (proof, v) ← readSlot σ lhs.appArg!
+  unless ← isDefEq (rhs.getArg! 1) v do throwError "hoare: the slot holds another value"
+  g.assign proof
+  replaceMainGoal []
+
 /-- Discharge a side condition of an evaluation lemma: a fact in the context, such as a store
 slot or the runtime factory; a decidable inequality of identifiers or integers; a store slot read
 through updates, declarations and the projection at a block's exit, or the evaluation of a
@@ -355,6 +425,7 @@ sub-expression; or a divisor the context makes non-zero. -/
 syntax "hoare_disch" : tactic
 macro_rules
   | `(tactic| hoare_disch) => `(tactic| first
+      | hoare_slot
       | assumption
       | decide
       | (simp (config := { index := false }) (disch := hoare_disch) only
@@ -439,7 +510,7 @@ macro_rules
   | `(tactic| hoare_denote_core $[$loc:location]?) => `(tactic|
       simp (config := { index := false, contextual := true })
         (disch := first
-          | exact Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)
+          | exact Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl)
           | hoare_disch
           | (simp only [Strata.Hoare.Denote.denote_lit_int]; decide)
           | (hoare_denote_core; omega)
@@ -505,7 +576,7 @@ syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
       (hoare_denote_core $[$loc:location]?
-       hoare_unmark $[$loc:location]?))
+       try hoare_unmark $[$loc:location]?))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
 not built in, or a variable of a type other than `int` and `bool`. -/
@@ -551,7 +622,7 @@ elab "hoare_read_hyp " h:ident : tactic => withMainContext do
         else ``Strata.Hoare.Denote.eval_tt_eq_denote)
       evalTactic (← `(tactic| (
         replace $h:ident := Eq.mp ($lemma (by hoare_bound)
-          (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $h:ident
+          (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))) $h:ident
         hoare_denote at $h:ident)))
     else
       evalTactic (← `(tactic| hoare_eval at $h:ident))
@@ -565,8 +636,9 @@ elab "hoare_read_goal" : tactic => withMainContext do
     if ← needsDenote e then
       evalTactic (← `(tactic| (
         refine Eq.mpr (Strata.Hoare.Denote.eval_tt_eq_denote (by hoare_bound)
-          (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) ?_
-        hoare_denote)))
+          (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))) ?_
+        hoare_denote
+        try with_reducible rfl)))
     else
       evalTactic (← `(tactic| hoare_eval))
 
@@ -806,6 +878,35 @@ elab "hoare_nondet_values" : tactic => do
     if read then progress := true
   unless progress do throwError "hoare: no nondeterministic value to read"
 
+/-- The mark on the type of a hypothesis that is set aside. -/
+def frozenMark : MData := KVMap.empty.insert `hoare_frozen (.ofBool true)
+
+/-- Set the hypothesis `h` aside, if the lifting has read it: an axiom or the definition of a
+function is a fact about the model that no step of the run changes, so the evaluation of the run
+need not visit it again. It becomes an implementation detail of the context, which `simp at *`,
+`assumption` and the walks over the hypotheses skip. `hoare_unfreeze` brings it back. -/
+elab "hoare_freeze " h:ident : tactic => withMainContext do
+  let some d := (← getLCtx).findFromUserName? h.getId | return
+  let ty ← instantiateMVars d.type
+  if (ty.find? fun e => e.isConstOf ``Imperative.PureExpr.eval ||
+      e.isConstOf ``Lambda.LExpr.denoteEval || e.isConstOf ``Lambda.LExpr.denote).isSome then
+    return
+  let g ← (← getMainGoal).replaceLocalDeclDefEq d.fvarId (mkMData frozenMark ty)
+  g.setFVarKind d.fvarId .implDetail
+  replaceMainGoal [g]
+
+/-- Bring back the hypotheses `hoare_freeze` set aside. -/
+elab "hoare_unfreeze" : tactic => do
+  if (← getGoals).isEmpty then return
+  withMainContext do
+  let mut g ← getMainGoal
+  for d in ← getLCtx do
+    if let .mdata m ty := d.type then
+      if m.contains `hoare_frozen then
+        g ← g.replaceLocalDeclDefEq d.fvarId ty
+        g.setFVarKind d.fvarId .default
+  replaceMainGoal [g]
+
 /-- Introduce each axiom declared before the procedure as a hypothesis named after the axiom,
 read as a proposition over Lean values. Works on
 `hax : AxiomsBeforeProcedureDecl procName p ρ`; an axiom the lifting cannot read is left as its
@@ -827,7 +928,8 @@ elab "hoare_axioms" : tactic => withMainContext do
     evalTactic (← `(tactic| (
       have $hId:ident := Core.Specification.AxiomsBeforeProcedureDecl.eval_of_mem $hax:ident $mem
       try dsimp only at $hId:ident
-      try hoare_read_hyp $hId:ident)))
+      try hoare_read_hyp $hId:ident
+      hoare_freeze $hId:ident)))
 
 open Lean Elab Command in
 /-- Define the theorem `Strata.Hoare.coreBuiltinNames`: the names of the built-in functions as a
@@ -929,13 +1031,13 @@ elab "hoare_functions" : tactic => withMainContext do
         let mut app ← if isBool || isInt then
           `($lemma (F := $F) (name := $nameStx) (fn := Lambda.LFuncDefined.toLFunc $fStx)
             $lookup rfl rfl rfl rfl
-            (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))
+            (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))
             (Strata.Hoare.Denote.closedVal $F))
         else
           `($lemma (F := $F) (name := $nameStx) (c := $outStx)
             (fn := Lambda.LFuncDefined.toLFunc $fStx)
             $lookup rfl rfl rfl rfl
-            (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))
+            (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))
             (Strata.Hoare.Denote.closedVal $F))
         -- one binder per parameter: an `Int`, a `Bool`, or a value of the parameter's type
         let mut binders : Array (TSyntax ``Lean.Parser.Term.funBinder) := #[]
@@ -963,6 +1065,8 @@ elab "hoare_functions" : tactic => withMainContext do
           let ty ← instantiateMVars d.type
           if (ty.find? (·.isConstOf ``Lambda.LExpr.denote)).isSome then
             replaceMainGoal [← (← getMainGoal).clear d.fvarId]
+          else
+            evalTactic (← `(tactic| hoare_freeze $hId:ident))
 
 /-- Add, for each sequence whose length the goal or a hypothesis mentions, the hypothesis that
 the length is not negative. Uses `hcore`, that the runtime factory is over `Core.Factory`. -/
@@ -1022,11 +1126,11 @@ elab "hoare_denote_values" : tactic => do
         evalTactic (← `(tactic| (
           first
             | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote_int (by hoare_bound)
-                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $hStx
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))) $hStx
             | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote_bool (by hoare_bound)
-                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))) $hStx
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))) $hStx
             | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote (by hoare_bound)
-                (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)) rfl) $hStx
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl)) rfl) $hStx
           try clear $hStx
           try hoare_denote at $hv:ident
           subst $hv:ident)))
@@ -1404,6 +1508,200 @@ elab "hoare_clear" : tactic => do
           return false
     noiseByHead heads eqHeads d
 
+/-! ## Goals without the model
+
+A condition the lifting has read is a proposition over `Int`, `Bool`, the bitvectors, the values
+of the other types in the model, and the model's interpretation of the operators that are not
+built in. `hoare_abstract` generalizes it over the model: each of those types becomes a type
+variable, each of those operators a function variable named after it. The goal that is left is
+about uninterpreted types and functions, which a first-order prover reads, and its terms can be
+written in a proof. -/
+
+/-- The name of a Core type, as an identifier. -/
+partial def tyName (T : Expr) : MetaM String := do
+  let T ← whnf T
+  match T.getAppFnArgs with
+  | (``Lambda.LMonoTy.tcons, #[n, args]) =>
+    let n ← strLit n
+    let args ← (← listElems args).mapM tyName
+    return "_".intercalate (n :: args)
+  | (``Lambda.LMonoTy.bitvec, #[n]) =>
+    let some k ← (Meta.evalNat n).run | return "bv"
+    return s!"bv{k}"
+  | _ => throwError "hoare: unexpected type{indentExpr T}"
+
+/-- The model's types and operators a goal mentions. -/
+structure Found where
+  /-- The Core types that stay abstract, and the type each is in the model. -/
+  sorts : Array (Expr × Expr) := #[]
+  /-- The operators: name, the Core type of the operator, and the operator in the model. -/
+  ops : Array (String × Expr × Expr) := #[]
+
+/-- Whether a Core type is read as a Lean type (`int`, `bool`, a bitvector, a function type of
+such), and otherwise the types under it that stay abstract. -/
+partial def leafTys (T : Expr) : MetaM (List Expr) := do
+  let T ← whnf T
+  match T.getAppFnArgs with
+  | (``Lambda.LMonoTy.tcons, #[n, args]) =>
+    let n ← strLit n
+    if n == "int" || n == "bool" then return []
+    if n == "arrow" then
+      let args ← listElems args
+      return (← args.mapM leafTys).flatten
+    return [T]
+  | (``Lambda.LMonoTy.bitvec, _) => return []
+  | _ => throwError "hoare: unexpected type{indentExpr T}"
+
+/-- The Core type `T` of `LMonoTy.substTyVars vt T`. -/
+def sortTy? (s : Expr) : Option Expr :=
+  if s.isAppOfArity ``Lambda.LMonoTy.substTyVars 2 then some (s.getArg! 1) else none
+
+/-- The pieces of a type of the model, written `TyDenote tc vt T` or
+`SortDenote tc (T.substTyVars vt)`: the interpretation of the type constructors, the valuation of
+the type variables and the Core type. -/
+def modelTy? (t : Expr) : Option (Expr × Expr × Expr) :=
+  if t.isAppOfArity ``Lambda.TyDenote 3 then some (t.getArg! 0, t.getArg! 1, t.getArg! 2)
+  else if t.isAppOfArity ``Lambda.SortDenote 2 then
+    let s := t.getArg! 1
+    if s.isAppOfArity ``Lambda.LMonoTy.substTyVars 2 then
+      some (t.getArg! 0, s.getArg! 0, s.getArg! 1)
+    else none
+  else none
+
+/-- Collect the model's types and operators in `e`. -/
+def collect (e : Expr) : MetaM Found := do
+  let (_, found) ← (e.forEach' fun t => do
+    if let some (tc, vt, T) := modelTy? t then
+      for S in ← leafTys T do
+        unless (← get).sorts.any (·.1 == S) do
+          let ty := mkApp3 (mkConst ``Lambda.TyDenote) tc vt S
+          modify fun f => { f with sorts := f.sorts.push (S, ty) }
+      return true
+    if t.isAppOf ``Lambda.Interp.opInterp && t.getAppNumArgs ≥ 6 then
+      let args := t.getAppArgs
+      let head := mkAppN t.getAppFn (args.extract 0 6)
+      if let (.lit (.strVal name), some T) := (args[4]!, sortTy? args[5]!) then
+        unless (← get).ops.any (fun o => o.1 == name && o.2.1 == T) do
+          modify fun f => { f with ops := f.ops.push (name, T, head) }
+    return true : StateT Found MetaM Unit).run {}
+  return found
+
+/-- The Lean type a Core type is read as, given the variables of the abstract types. -/
+partial def absTy (sorts : Array (Expr × Expr)) (T : Expr) : MetaM Expr := do
+  let T ← whnf T
+  match T.getAppFnArgs with
+  | (``Lambda.LMonoTy.tcons, #[n, args]) =>
+    let n ← strLit n
+    if n == "int" then return mkConst ``Int
+    if n == "bool" then return mkConst ``Bool
+    if n == "arrow" then
+      let [a, b] ← listElems args | throwError "hoare: unexpected type{indentExpr T}"
+      return ← mkArrow (← absTy sorts a) (← absTy sorts b)
+    let some (_, v) := sorts.find? (·.1 == T) | throwError "hoare: unexpected type{indentExpr T}"
+    return v
+  | (``Lambda.LMonoTy.bitvec, #[n]) => return mkApp (mkConst ``BitVec) n
+  | _ => throwError "hoare: unexpected type{indentExpr T}"
+
+/-- Replace the model's types and operators in `e` by the variables. -/
+partial def replace (sorts : Array (Expr × Expr)) (ops : Array (String × Expr × Expr))
+    (e : Expr) : MetaM Expr := do
+  let conv := [``Strata.Hoare.Denote.toInt, ``Strata.Hoare.Denote.toBool,
+    ``Strata.Hoare.Denote.ofInt, ``Strata.Hoare.Denote.ofBool]
+  Meta.transform e (pre := fun t => do
+    if let some (_, _, T) := modelTy? t then
+      return .done (← absTy sorts T)
+    if conv.any (t.isAppOfArity · 3) then
+      return .visit t.appArg!
+    if t.isAppOfArity ``Strata.Hoare.Denote.arg 4 then
+      return .visit t.appArg!
+    if t.isAppOf ``Lambda.Interp.opInterp && t.getAppNumArgs ≥ 6 then
+      let args := t.getAppArgs
+      if let (.lit (.strVal name), some T) := (args[4]!, sortTy? args[5]!) then
+        if let some (_, _, v) := ops.find? (fun o => o.1 == name && o.2.1 == T) then
+          let rest ← (args.extract 6 args.size).mapM (replace sorts ops)
+          return .done (mkAppN v rest)
+    return .continue)
+
+/-- Turn the model's operators and types in the goal into local variables: an operator becomes a
+function variable named after it, a type other than `int`, `bool` and the bitvectors a type
+variable with a `Nonempty` instance. What is left mentions no model, so it is a goal about
+uninterpreted functions and types. -/
+elab "hoare_abstract" : tactic => withMainContext do
+  let some fDecl := (← getLCtx).findFromUserName? `F | return
+  let g ← getMainGoal
+  let (reverted, g) ← g.revertAfter fDecl.fvarId
+  let abstracted ← g.withContext do
+    let G ← instantiateMVars (← g.getType)
+    let found ← collect G
+    if found.sorts.isEmpty && found.ops.isEmpty then return none
+    -- the operators' types mention abstract types as well
+    let mut sorts := found.sorts
+    for (_, T, head) in found.ops do
+      for S in ← leafTys T do
+        unless sorts.any (·.1 == S) do
+          -- the model's type of `S`, from the model and the valuation of the operator
+          let tc ← mkAppM ``Lambda.Interp.tcInterp #[head.getArg! 3]
+          let vt := (head.getArg! 5).getArg! 0
+          sorts := sorts.push (S, ← mkAppM ``Lambda.TyDenote #[tc, vt, S])
+    let sortNames ← sorts.mapM fun (T, _) => do pure (Name.mkSimple (← tyName T))
+    let mut opNames : Array Name := #[]
+    for (name, _, _) in found.ops do
+      let base := name.splitOn "." |>.foldl (fun n s => Name.str n s) Name.anonymous
+      let mut n := base
+      let mut k := 1
+      while opNames.contains n do
+        k := k + 1
+        n := base.appendAfter s!"_{k}"
+      opNames := opNames.push n
+    -- the goal over variables for the types and the operators
+    let sortDecls : Array (Name × BinderInfo × (Array Expr → TacticM Expr)) :=
+      sortNames.map fun n => (n, .default, fun _ => pure (mkSort (.succ .zero)))
+    let G' ← withLocalDecls sortDecls fun τs => do
+      let sortVars := (sorts.zip τs).map fun ((T, _), τ) => (T, τ)
+      let instDecls : Array (Name × BinderInfo × (Array Expr → TacticM Expr)) :=
+        τs.map fun τ => (`inst, .instImplicit, fun _ => mkAppM ``Nonempty #[τ])
+      withLocalDecls instDecls fun insts => do
+        let opDecls : Array (Name × BinderInfo × (Array Expr → TacticM Expr)) :=
+          (found.ops.zip opNames).map fun ((_, T, _), n) => (n, .default, fun _ => absTy sortVars T)
+        withLocalDecls opDecls fun fs => do
+          let opVars := (found.ops.zip fs).map fun ((name, T, _), f) => (name, T, f)
+          let body ← replace sortVars opVars G
+          if body.containsFVar fDecl.fvarId then
+            -- a smallest term that still mentions the model
+            let piece (t : Expr) : Bool := t.isFVar ||
+              [``Lambda.ModeledFactory.factory, ``Lambda.ModeledFactory.model,
+               ``Lambda.ModeledFactory.tyVarVal, ``Lambda.Interp.tcInterp].any t.isAppOf
+            let culprit := body.find? fun t => t.containsFVar fDecl.fvarId && !piece t &&
+              !(t.getAppArgs.any fun a => a.containsFVar fDecl.fvarId && !piece a) &&
+              !t.isForall && !t.isLambda && !t.isMData
+            throwError "hoare: the goal mentions the model outside its operators and types\
+              {indentExpr (culprit.getD body)}"
+          let G' ← mkForallFVars (τs ++ insts ++ fs) body
+          check G'
+          return G'
+    let m ← mkFreshExprSyntheticOpaqueMVar G' (← g.getTag)
+    -- the model's types are inhabited, and its operators are functions of these types
+    let fStx ← Term.exprToSyntax fDecl.toExpr
+    let mut vals : Array Expr := sorts.map (·.2)
+    for (_, ty) in sorts do
+      let stx ← `(⟨@default _ (@Lambda.SortDenote.instInhabited _ ($fStx).model.allInhabited _)⟩)
+      vals := vals.push (← Tactic.elabTermEnsuringType stx (← mkAppM ``Nonempty #[ty]))
+    vals := vals ++ found.ops.map (·.2.2)
+    let proof := mkAppN m vals
+    unless ← isDefEq (← inferType proof) G do
+      throwError "hoare: the abstraction does not give back the goal"
+    g.assign proof
+    return some (m.mvarId!, sortNames.toList ++ sorts.toList.map (fun _ => `inst) ++ opNames.toList)
+  match abstracted with
+  | none =>
+    let (_, g) ← g.introNP reverted.size
+    replaceMainGoal [g]
+  | some (m, names) =>
+    let (_, m) ← m.introN names.length names
+    let (_, m) ← m.introNP reverted.size
+    let m ← m.tryClear fDecl.fvarId
+    replaceMainGoal [m]
+
 /-! ## The final goals
 
 After the run is evaluated, a goal is one of three things: the contract's postcondition, a loop
@@ -1419,6 +1717,7 @@ macro_rules
       try refine Strata.Hoare.clause_intro (by first | assumption | rfl) ?_
       try dsimp only [Strata.Hoare.condArg, Strata.Hoare.clauseArg]
       try hoare_read_goal
+      hoare_unfreeze
       try hoare_seq_facts
       try hoare_clear))
 
@@ -1567,7 +1866,8 @@ macro_rules
 /-- Evaluate the run's stores and read the conditions, leaving goals over Lean values. The
 evaluation is repeated to a fixpoint: a value one statement assigns is a variable until it is
 evaluated and substituted, and only then can the next statement's reading of it evaluate; the
-value of a `havoc` is read once the value it replaces is known. -/
+value of a `havoc` is read once the value it replaces is known. At the end each goal is
+generalized over the model (`hoare_abstract`). -/
 syntax "hoare_lift" : tactic
 macro_rules
   | `(tactic| hoare_lift) => `(tactic| (
@@ -1580,6 +1880,6 @@ macro_rules
         | hoare_denote_values
       hoare_assume
       hoare_read_conditions
-      hoare_post <;> try with_reducible assumption))
+      hoare_post <;> (try with_reducible assumption) <;> hoare_unfreeze <;> (try hoare_abstract)))
 
 end Strata.Hoare
