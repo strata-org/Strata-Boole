@@ -411,7 +411,7 @@ theorem denote_div (hfac : Eval.OverCore f.factory)
       = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
         / toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
-    (Eval.intDiv_opInterp_of_lookup f.model (hfac _ _ Eval.coreFactory_intDiv) _ _ hb)
+    (Core.intDiv_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intDiv) _ _ hb)
 
 theorem denote_mod (hfac : Eval.OverCore f.factory)
     (h₁ : LExpr.HasTypeA Δ e₁ tInt) (h₂ : LExpr.HasTypeA Δ e₂ tInt)
@@ -425,7 +425,7 @@ theorem denote_mod (hfac : Eval.OverCore f.factory)
       = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
         % toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
-    (Eval.intMod_opInterp_of_lookup f.model (hfac _ _ Eval.coreFactory_intMod) _ _ hb)
+    (Core.intMod_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intMod) _ _ hb)
 
 theorem denote_neg (hfac : Eval.OverCore f.factory) (h₁ : LExpr.HasTypeA Δ e₁ tInt)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨"Int.Neg", ()⟩ (some (tArrow tInt tInt))) e₁) tInt) :
@@ -528,7 +528,7 @@ theorem denote_implies (hfac : Eval.OverCore f.factory)
       = (!toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
         || toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
-    (Eval.boolImplies_opInterp_of_lookup f.model (hfac _ _ Eval.coreFactory_boolImplies) _ _)
+    (Core.boolImplies_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolImplies) _ _)
 
 theorem denote_equiv (hfac : Eval.OverCore f.factory)
     (h₁ : LExpr.HasTypeA Δ e₁ tBool) (h₂ : LExpr.HasTypeA Δ e₂ tBool)

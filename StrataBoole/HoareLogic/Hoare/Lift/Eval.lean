@@ -28,11 +28,12 @@ for the guard or right-hand side `e`, with the store known slot by slot:
 yields its stored value, a literal its value, and a built-in operator on sub-expressions that
 evaluate to integers or Booleans yields the integer or Boolean of the Lean operation.
 
-Each operator lemma is Strata's `Core.eval_app2_op`, or its unary counterpart `eval_app1_op`
-here, at the operator's interpretation in the model, which is the Lean operation whenever the
-runtime factory is over `Core.Factory` (`OverCore`, `*_opInterp_of_lookup`). The lemmas are stated for any
-source location on every node and with the types spelled as the lowering writes them
-(`tcons "int" []`), so that `simp` matches a reflected program without unfolding anything.
+Each operator lemma is Strata's `Core.eval_app2_op`, or its unary counterpart
+`Core.eval_app1_op`, at the operator's interpretation in the model, which is the Lean operation
+whenever the runtime factory is over `Core.Factory` (`OverCore`, `*_opInterp_of_lookup`). The
+lemmas are stated for any source location on every node and with the types spelled as the
+lowering writes them (`tcons "int" []`), so that `simp` matches a reflected program without
+unfolding anything.
 
 Division and remainder are interpreted only at a non-zero divisor, which is the guard of their
 factory entries. -/
@@ -146,21 +147,9 @@ macro_rules
       simp only [Array.toList_appendList]
       repeat (first | exact List.Mem.head _ | apply List.Mem.tail)))
 
-theorem coreFactory_intDiv :
-    (Core.Factory)["Int.Div"]? = some (Lambda.intDivFunc (T := CoreLParams)).func :=
-  coreFactory_of_mem (wf := Lambda.intDivFunc (T := CoreLParams)) (by wf_factory_mem)
-
-theorem coreFactory_intMod :
-    (Core.Factory)["Int.Mod"]? = some (Lambda.intModFunc (T := CoreLParams)).func :=
-  coreFactory_of_mem (wf := Lambda.intModFunc (T := CoreLParams)) (by wf_factory_mem)
-
 theorem coreFactory_intNeg :
     (Core.Factory)["Int.Neg"]? = some (Lambda.intNegFunc (T := CoreLParams)).func :=
   coreFactory_of_mem (wf := Lambda.intNegFunc (T := CoreLParams)) (by wf_factory_mem)
-
-theorem coreFactory_boolImplies :
-    (Core.Factory)["Bool.Implies"]? = some (Lambda.boolImpliesFunc (T := CoreLParams)).func :=
-  coreFactory_of_mem (wf := Lambda.boolImpliesFunc (T := CoreLParams)) (by wf_factory_mem)
 
 theorem coreFactory_boolEquiv :
     (Core.Factory)["Bool.Equiv"]? = some (Lambda.boolEquivFunc (T := CoreLParams)).func :=
@@ -170,40 +159,6 @@ theorem coreFactory_boolEquiv :
 
 A function's concrete evaluation on literals is its interpretation in every model consistent
 with the factory (`Core.opInterp_of_concreteEval`). -/
-
-/-- `Int.Div` is integer division at a non-zero divisor. -/
-theorem intDiv_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
-    (model : Lambda.Interp factory)
-    (hlookup : factory["Int.Div"]? = some (Lambda.intDivFunc (T := CoreLParams)).func)
-    (a b : Int) (hb : b ≠ 0) :
-    (model.opInterp "Int.Div" (Lambda.LSort.mkArrow .int [.int, .int]) a b : Int) = a / b := by
-  have heval : (Lambda.intDivFunc (T := CoreLParams)).func.concreteEval.bind
-      (fun ce => ce Core.coreLoc
-        (some ((Lambda.intDivFunc (T := CoreLParams)).func.instTy Lambda.Subst.empty))
-        [.intConst Core.coreLoc a, .intConst Core.coreLoc b]) =
-      some (.intConst Core.coreLoc (a / b)) := by
-    simp [Lambda.intDivFunc, Lambda.binaryOp, Lambda.LambdaLeanType.cevalTy,
-      Lambda.LambdaLeanType.mkConst, Lambda.LExpr.denoteInt, Lambda.LExpr.intConst, hb]
-  exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
-      @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
-    (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)).symm
-
-/-- `Int.Mod` is the integer remainder at a non-zero divisor. -/
-theorem intMod_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
-    (model : Lambda.Interp factory)
-    (hlookup : factory["Int.Mod"]? = some (Lambda.intModFunc (T := CoreLParams)).func)
-    (a b : Int) (hb : b ≠ 0) :
-    (model.opInterp "Int.Mod" (Lambda.LSort.mkArrow .int [.int, .int]) a b : Int) = a % b := by
-  have heval : (Lambda.intModFunc (T := CoreLParams)).func.concreteEval.bind
-      (fun ce => ce Core.coreLoc
-        (some ((Lambda.intModFunc (T := CoreLParams)).func.instTy Lambda.Subst.empty))
-        [.intConst Core.coreLoc a, .intConst Core.coreLoc b]) =
-      some (.intConst Core.coreLoc (a % b)) := by
-    simp [Lambda.intModFunc, Lambda.binaryOp, Lambda.LambdaLeanType.cevalTy,
-      Lambda.LambdaLeanType.mkConst, Lambda.LExpr.denoteInt, Lambda.LExpr.intConst, hb]
-  exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
-      @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
-    (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)).symm
 
 /-- `Int.Neg` is integer negation. -/
 theorem intNeg_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
@@ -220,23 +175,6 @@ theorem intNeg_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
   exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
       @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
     (.cons (.const rfl) .nil) (.const rfl)).symm
-
-/-- `Bool.Implies` is implication. -/
-theorem boolImplies_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
-    (model : Lambda.Interp factory)
-    (hlookup : factory["Bool.Implies"]? = some (Lambda.boolImpliesFunc (T := CoreLParams)).func)
-    (p q : Bool) :
-    (model.opInterp "Bool.Implies" (Lambda.LSort.mkArrow .bool [.bool, .bool]) p q : Bool)
-      = (!p || q) := by
-  have heval : (Lambda.boolImpliesFunc (T := CoreLParams)).func.concreteEval.bind
-      (fun ce => ce Core.coreLoc
-        (some ((Lambda.boolImpliesFunc (T := CoreLParams)).func.instTy Lambda.Subst.empty))
-        [.boolConst Core.coreLoc p, .boolConst Core.coreLoc q]) =
-      some (.boolConst Core.coreLoc (!p || q)) := by
-    cases p <;> rfl
-  exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
-      @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
-    (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)).symm
 
 /-- `Bool.Equiv` is equality of Booleans. -/
 theorem boolEquiv_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
@@ -393,45 +331,6 @@ theorem coreFactory_getElem?_of_not_mem {names : List String}
   exact List.mem_map.mpr ⟨f, hf, by simpa using hfn⟩
 
 /-! ## Operators -/
-
-/-- **Unary operator evaluation**, after `Core.eval_app2_op`. An operator annotated `a → c`, at
-ground types, applied to an argument with value `va` evaluates to `w` when the model interprets
-the operator at `va` as `w`. -/
-theorem eval_app1_op {f : Expression.Factory} (name : String) {m m' : ExpressionMetadata}
-    {a c : LMonoTy} (ha : a.IsGround) (hc : c.IsGround)
-    {σ : CoreStore} {x : Expression.Expr}
-    {va : SortDenote f.model.tcInterp (a.substTyVars f.tyVarVal)}
-    {w : SortDenote f.model.tcInterp (c.substTyVars f.tyVarVal)}
-    (hx : LExpr.denoteEval f σ x = some ⟨f.model.tcInterp, a.substTyVars f.tyVarVal, va⟩)
-    (hop : (f.model.opInterp name ((LMonoTy.arrow a c).substTyVars f.tyVarVal)
-      : SortDenote f.model.tcInterp (a.substTyVars f.tyVarVal) →
-        SortDenote f.model.tcInterp (c.substTyVars f.tyVarVal)) va = w) :
-    LExpr.denoteEval f σ (.app m (.op m' ⟨name, ()⟩ (some (LMonoTy.arrow a c))) x) =
-      some ⟨f.model.tcInterp, c.substTyVars f.tyVarVal, w⟩ := by
-  letI := f.model.allInhabited
-  obtain ⟨hdx, τx, hτx, hgx, hvx⟩ :=
-    (LExpr.denoteEval_eq_some_iff (T := CoreLParams)).mp hx
-  obtain rfl : τx = a := hgx.eq_of_substTyVars_eq ha (congrArg SemValue.sort hvx).symm
-  have hax : LExpr.denote f.model.tcInterp f.model.opInterp
-      (ValStore.fvarVal (T := CoreLParams) f.model.tcInterp σ) f.tyVarVal .nil
-      (LExpr.annotateFvars (ValStore.ann σ) x) τx hτx = va := by
-    unfold LExpr.denoteEvalResult at hvx
-    exact (eq_of_heq (SemValue.mk.inj hvx).2.2).symm
-  have hop' : LExpr.HasTypeA [] (LExpr.op m' ⟨name, ()⟩ (some (LMonoTy.arrow τx c)) :
-      Expression.Expr) (.arrow τx c) := .op
-  have h' : LExpr.HasTypeA [] (LExpr.app m (.op m' ⟨name, ()⟩ (some (LMonoTy.arrow τx c)))
-      (LExpr.annotateFvars (ValStore.ann σ) x)) c := .app hop' hτx
-  have hd : ValStore.Defines σ f.model.tcInterp
-      (LExpr.app m (.op m' ⟨name, ()⟩ (some (LMonoTy.arrow τx c))) x) := by
-    intro z hz
-    simp only [getVars_eq_freeVars_idents, LExpr.freeVars, List.nil_append] at hz
-    exact hdx z (by rwa [getVars_eq_freeVars_idents])
-  rw [← hop, LExpr.denoteEval_of_hasTypeA (T := CoreLParams) hd h' hc]
-  unfold LExpr.denoteEvalResult
-  congr 2
-  show LExpr.denote f.model.tcInterp f.model.opInterp
-    (ValStore.fvarVal (T := CoreLParams) f.model.tcInterp σ) f.tyVarVal .nil _ c h' = _
-  rw [denote_app .nil hop' hτx h', denote_op, hax]
 
 section
 variable {f : Expression.Factory} {σ : CoreStore} {m m' m'' : ExpressionMetadata}

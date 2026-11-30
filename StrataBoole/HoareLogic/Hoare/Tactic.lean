@@ -60,8 +60,8 @@ def runtimeFactory : TacticM Expr := do
 
 `while_wp_frame` takes the invariant as a predicate and the body's write set. `hoare_loop` reads
 both off the loop statement in the goal: the invariant is `loopInv`, the program's `invariant`
-clauses together with a typed binding for every integer or Boolean variable the body writes and
-the loop reads; the write set is what the body assigns, havocs or declares at any depth. A
+clauses together with a typed binding for every variable the body writes and the loop mentions
+without declaring; the write set is what the body assigns, havocs or declares at any depth. A
 variable outside the write set keeps its entry value through the loop, so the obligations after
 and inside the loop know everything the entry knew about it. -/
 

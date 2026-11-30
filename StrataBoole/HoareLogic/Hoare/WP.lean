@@ -17,9 +17,8 @@ list with these rules never writes a predicate itself. The named predicates (`wp
 are also what a verification-condition function would produce, which keeps the two drivers'
 goals identical.
 
-The glue the Core rules lack: `exists_pre` introduces a value the precondition fixes (the
-value behind a typed input), `frame_const` carries a closed fact past a statement list, and
-`vc_entry` splits a goal into the rule-driven part and one implication at the entry.
+The glue the Core rules lack: `vc_entry` splits a goal into the rule-driven part and one
+implication at the entry.
 
 `Core.Logic.Hoare` has no rule for `cover`; it comes from the generic command rule and the
 command semantics. The `while` rule takes the invariant as a predicate, left to the caller:
@@ -51,24 +50,6 @@ theorem vc_entry {P Pre Q : Pred} {ss : Core.Statements}
     (h : Triple π params P ss Q (factory := factory)) (himp : ∀ ρ, Pre ρ → P ρ) :
     Triple π params Pre ss Q (factory := factory) :=
   Core.Logic.Hoare.consequence π params h himp (fun _ h => h)
-
-/-- A value the precondition fixes can be introduced before any rule runs. -/
-theorem exists_pre {α : Sort _} {P : α → Pred} {ss : Core.Statements} {Q : Pred}
-    (h : ∀ a, Triple π params (P a) ss Q (factory := factory)) :
-    Triple π params (fun ρ => ∃ a, P a ρ) ss Q (factory := factory) := by
-  intro ρ₀ hpre hinit
-  obtain ⟨a, ha⟩ := hpre
-  exact h a ρ₀ ha hinit
-
-/-- A closed fact survives any statement list. -/
-theorem frame_const {Pre Post : Pred} {ss : Core.Statements} (C : Prop)
-    (h : Triple π params Pre ss Post (factory := factory)) :
-    Triple π params (fun ρ => Pre ρ ∧ C) ss (fun ρ => Post ρ ∧ C) (factory := factory) := by
-  by_cases hC : C
-  · exact Core.Logic.Hoare.consequence π params h (fun _ hp => hp.1) (fun _ hp => ⟨hp, hC⟩)
-  · exact Core.Logic.Hoare.consequence π params
-      (Core.Logic.Hoare.false_pre π params ss (fun ρ => Post ρ ∧ C))
-      (fun _ hp => hC hp.2) (fun _ hp => hp)
 
 /-! ## Statements -/
 
