@@ -442,7 +442,8 @@ macro_rules
           | exact Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)
           | hoare_disch
           | (simp only [Strata.Hoare.Denote.denote_lit_int]; decide)
-          | (hoare_denote_core; omega)) only
+          | (hoare_denote_core; omega)
+          | decide) only
         [Strata.Hoare.Denote.denote_add, Strata.Hoare.Denote.denote_sub,
          Strata.Hoare.Denote.denote_mul, Strata.Hoare.Denote.denote_div,
          Strata.Hoare.Denote.denote_mod, Strata.Hoare.Denote.denote_neg,
@@ -463,6 +464,7 @@ macro_rules
          Strata.Hoare.Denote.denote_eq_sort, Strata.Hoare.Denote.denote_ite_sort,
          Strata.Hoare.Denote.denote_bvar_zero, Strata.Hoare.Denote.denote_bvar_succ,
          Strata.Hoare.Denote.denote_forall_sort, Strata.Hoare.Denote.denote_exists_sort,
+         Strata.Hoare.Denote.denote_param_self, Strata.Hoare.Denote.denote_param_next,
          Strata.Hoare.Denote.arg_int, Strata.Hoare.Denote.arg_bool,
          Strata.Hoare.Denote.toInt_ofInt, Strata.Hoare.Denote.toBool_ofBool,
          Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,
@@ -474,12 +476,36 @@ macro_rules
          Strata.Hoare.Eval.eq_false_or_eq_imp,
          true_or, or_true, true_and, and_true] $[$loc:location]?)
 
+/-- An expression without the marks `Denote.arg`. -/
+partial def dropMarks (e : Expr) : Expr :=
+  e.replace fun t =>
+    if t.isAppOfArity ``Strata.Hoare.Denote.arg 4 then some (dropMarks t.appArg!) else none
+
+/-- Drop the marks `Denote.arg` from the goal or from the hypotheses at the location, wherever
+they are in the term: an instance argument, which `simp` does not visit, may hold one. -/
+elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
+  let loc := match loc with
+    | some l => expandLocation l
+    | none => Location.targets #[] true
+  withLocation loc
+    (fun fv => do
+      let g ← getMainGoal
+      let ty ← instantiateMVars (← g.withContext fv.getType)
+      let ty' := dropMarks ty
+      if ty' != ty then replaceMainGoal [← g.replaceLocalDeclDefEq fv ty'])
+    (do
+      let g ← getMainGoal
+      let ty ← instantiateMVars (← g.getType)
+      let ty' := dropMarks ty
+      if ty' != ty then replaceMainGoal [← g.replaceTargetDefEq ty'])
+    (fun _ => pure ())
+
 /-- `hoare_denote_core`, then the marks on the operands are dropped. -/
 syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
       (hoare_denote_core $[$loc:location]?
-       try dsimp only [Strata.Hoare.Denote.arg] $[$loc:location]?))
+       hoare_unmark $[$loc:location]?))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
 not built in, or a variable of a type other than `int` and `bool`. -/
@@ -803,6 +829,173 @@ elab "hoare_axioms" : tactic => withMainContext do
       try dsimp only at $hId:ident
       try hoare_read_hyp $hId:ident)))
 
+open Lean Elab Command in
+/-- Define the theorem `Strata.Hoare.coreBuiltinNames`: the names of the built-in functions as a
+list of string literals. The list is computed by evaluation and the equation is checked by the
+kernel, once, when this file is compiled. -/
+elab "core_builtin_names" : command => do
+  let names ← liftTermElabM do
+    let e ← Term.elabTerm
+      (← `((Core.WFFactoryArray.map (·.func)).toList.map (·.name.name))) none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let e ← instantiateMVars e
+    unsafe Meta.evalExpr (List String) (mkApp (mkConst ``List [Level.zero]) (mkConst ``String)) e
+  let lits : Array (TSyntax `term) := names.toArray.map fun n => Syntax.mkStrLit n
+  elabCommand (← `(command|
+    set_option maxRecDepth 200000 in
+    set_option maxHeartbeats 0 in
+    theorem $(mkIdent `Strata.Hoare.coreBuiltinNames) :
+        (Core.WFFactoryArray.map (·.func)).toList.map (·.name.name) = [$lits,*] := by
+      decide +kernel))
+
+core_builtin_names
+
+/-- The number of applications, equalities, conditionals and quantifiers in a Core expression
+literal. -/
+partial def exprSize (e : Expr) : Nat :=
+  match e.getAppFnArgs with
+  | (``Lambda.LExpr.app, #[_, _, f, a]) => 1 + exprSize f + exprSize a
+  | (``Lambda.LExpr.eq, #[_, _, a, b]) => 1 + exprSize a + exprSize b
+  | (``Lambda.LExpr.ite, #[_, _, c, t, f]) => 1 + exprSize c + exprSize t + exprSize f
+  | (``Lambda.LExpr.abs, #[_, _, _, _, b]) => 1 + exprSize b
+  | (``Lambda.LExpr.quant, #[_, _, _, _, _, _, b]) => 1 + exprSize b
+  | _ => 0
+
+/-- The largest body `hoare_functions` reads, in `exprSize`. -/
+def maxBodySize : Nat := 64
+
+/-- What the lifting needs of a function declaration: the function, its name, the names and
+types of its parameters and its result type. `none` unless the declaration is a function with a
+body of at most `maxBodySize`, no type parameters and at most two parameters. -/
+def funcShape? (d : Expr) : MetaM (Option (Expr × String × List (String × Expr) × Expr)) := do
+  let d ← whnf d
+  let (``Core.Decl.func, #[f, _]) := d.getAppFnArgs | return none
+  let fv ← whnf f
+  let args := fv.getAppArgs
+  unless fv.isAppOf ``Strata.DL.Util.Func.mk && args.size ≥ 11 do return none
+  unless (← listElems args[5]!).isEmpty do return none
+  let params ← (← listElems args[8]!).mapM fun b => do
+    let (x, ty) ← pairElems b
+    pure (← identName x, ty)
+  unless params.length ≤ 2 do return none
+  let body ← whnf args[10]!
+  unless body.isAppOfArity ``Option.some 2 do return none
+  unless exprSize (body.getArg! 1) ≤ maxBodySize do return none
+  return some (f, ← identName args[4]!, params, args[9]!)
+
+/-- Introduce, for each function with a body declared before the procedure, the hypothesis
+`<name>_def` that the function is its body, read as a proposition over Lean values: an
+equivalence for a `bool` result, an equation otherwise, for all values of the parameters. The
+function is found in the procedure's factory without running the factory's hash map: its name is
+not among the names of the built-in functions (`coreBuiltinNames`), and the declarations before
+the procedure give the name to it. A function with a large body (`maxBodySize`), or one whose
+body the lifting does not read, gets no hypothesis. Works on
+`hfac : F.factory = p.factoryBeforeProcedure procName`. -/
+elab "hoare_functions" : tactic => withMainContext do
+  let some decl := (← getLCtx).findFromUserName? `hfac | return
+  let ty := (← instantiateMVars decl.type).consumeMData
+  let some (_, _, rhs) := ty.eq? | return
+  unless rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 2 do return
+  let p := rhs.getArg! 0
+  let procName := rhs.getArg! 1
+  let decls ← listElems (← mkAppM ``Core.Program.declsBeforeProcedure #[p, procName])
+  let mut funcs := []
+  for d in decls do
+    if let some s ← funcShape? d then funcs := funcs ++ [s]
+  if funcs.isEmpty then return
+  let hfac := mkIdent `hfac
+  for (f, name, params, out) in funcs do
+    let hId := mkIdent (Name.mkSimple (name.replace "." "_" ++ "_def"))
+    let read ← Tactic.tryCatch
+      (Tactic.withoutRecover do withMainContext do
+        let F ← Term.exprToSyntax (← runtimeFactory)
+        let fStx ← Term.exprToSyntax f
+        let pStx ← Term.exprToSyntax p
+        let procStx ← Term.exprToSyntax procName
+        let isBool ← isBoolTy out
+        let isInt ← isIntTy out
+        let kind := if isBool then "iff" else if isInt then "int" else "eq"
+        let lemma := mkIdent
+          (`Strata.Hoare.Denote ++ Name.mkSimple s!"op_{kind}_body{params.length}")
+        let outStx ← Term.exprToSyntax out
+        let nameStx := Syntax.mkStrLit name
+        let lookup ← `(by
+          rw [$hfac:ident]
+          exact Strata.Hoare.Eval.factoryBeforeProcedure_getElem?_of_lookupDecls $pStx $procStx
+            (Strata.Hoare.Eval.coreFactory_getElem?_of_not_mem Strata.Hoare.coreBuiltinNames
+              (by decide +kernel))
+            (by with_unfolding_all rfl))
+        -- the result type is given, so that the equation is stated at the type as written
+        let mut app ← if isBool || isInt then
+          `($lemma (F := $F) (name := $nameStx) (fn := Lambda.LFuncDefined.toLFunc $fStx)
+            $lookup rfl rfl rfl rfl
+            (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))
+            (Strata.Hoare.Denote.closedVal $F))
+        else
+          `($lemma (F := $F) (name := $nameStx) (c := $outStx)
+            (fn := Lambda.LFuncDefined.toLFunc $fStx)
+            $lookup rfl rfl rfl rfl
+            (Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl))
+            (Strata.Hoare.Denote.closedVal $F))
+        -- one binder per parameter: an `Int`, a `Bool`, or a value of the parameter's type
+        let mut binders : Array (TSyntax ``Lean.Parser.Term.funBinder) := #[]
+        for (x, ty) in params do
+          let v := mkIdent (Name.mkSimple x)
+          if ← isIntTy ty then
+            binders := binders.push (← `(Lean.Parser.Term.funBinder| ($v : Int)))
+            app ← `($app (Strata.Hoare.Denote.ofInt $v))
+          else if ← isBoolTy ty then
+            binders := binders.push (← `(Lean.Parser.Term.funBinder| ($v : Bool)))
+            app ← `($app (Strata.Hoare.Denote.ofBool $v))
+          else
+            binders := binders.push (← `(Lean.Parser.Term.funBinder| $v:ident))
+            app ← `($app $v)
+        let term ← if binders.isEmpty then pure app else `(fun $binders* => $app)
+        evalTactic (← `(tactic| (
+          have $hId:ident := $term
+          hoare_denote at $hId:ident)))
+        pure true)
+      (fun _ => pure false)
+    -- a body the lifting did not read gives no hypothesis
+    if read then
+      withMainContext do
+        if let some d := (← getLCtx).findFromUserName? hId.getId then
+          let ty ← instantiateMVars d.type
+          if (ty.find? (·.isConstOf ``Lambda.LExpr.denote)).isSome then
+            replaceMainGoal [← (← getMainGoal).clear d.fvarId]
+
+/-- Add, for each sequence whose length the goal or a hypothesis mentions, the hypothesis that
+the length is not negative. Uses `hcore`, that the runtime factory is over `Core.Factory`. -/
+elab "hoare_seq_facts" : tactic => withMainContext do
+  let some _ := (← getLCtx).findFromUserName? `hcore | return
+  let collect (e : Expr) (acc : Array Expr) : MetaM (Array Expr) := do
+    let (_, acc) ← (e.forEach' fun t => do
+      if t.isAppOf ``Lambda.Interp.opInterp then
+        let args := t.getAppArgs
+        if args.size == 7 then
+          if let .lit (.strVal "Sequence.length") := args[4]! then
+            let s := args[6]!
+            if !s.hasLooseBVars && !(← get).contains s then modify (·.push s)
+      return true : StateT (Array Expr) MetaM Unit).run acc
+    return acc
+  let mut seqs ← collect (← instantiateMVars (← getMainTarget)) #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    seqs ← collect (← instantiateMVars d.type) seqs
+  let F ← Term.exprToSyntax (← runtimeFactory)
+  for s in seqs do
+    let sStx ← withMainContext (Term.exprToSyntax s)
+    let lctx ← getLCtx
+    let name := match s with
+      | .fvar fv => (lctx.find? fv).map fun (d : LocalDecl) => d.userName.toString
+      | _ => none
+    let hId := mkIdent (Name.mkSimple (match name with
+      | some n => s!"{n}_length"
+      | none => "hlength"))
+    evalTactic (← `(tactic| first
+      | have $hId:ident := Strata.Hoare.Denote.seqLength_nonneg (F := $F) $(mkIdent `hcore) $sStx
+      | skip))
+
 /-- The value of an assignment or a declaration whose right-hand side evaluation cannot read:
 the hypothesis `hev : eval F σ e = some v` gives `v` as the value `e` denotes, an `Int`, a
 `Bool` or a value of the type of `e` in the model. Fails if it reads nothing. -/
@@ -962,7 +1155,8 @@ elab "hoare_open_pre" : tactic => withMainContext do
     hoare_typed_outputs
     hoare_old
     hoare_requires
-    hoare_axioms)))
+    hoare_axioms
+    hoare_functions)))
 
 /-- Unfold the weakest preconditions of the statements. -/
 syntax "hoare_unfold_wp" : tactic
@@ -1225,6 +1419,7 @@ macro_rules
       try refine Strata.Hoare.clause_intro (by first | assumption | rfl) ?_
       try dsimp only [Strata.Hoare.condArg, Strata.Hoare.clauseArg]
       try hoare_read_goal
+      try hoare_seq_facts
       try hoare_clear))
 
 /-- The contract's postcondition: one goal per non-free `ensures`. -/

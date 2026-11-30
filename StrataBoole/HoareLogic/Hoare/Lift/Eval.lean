@@ -7,6 +7,7 @@ module
 
 public import Strata.Languages.Core.IntEvalProps
 public import Strata.Languages.Core.ProgramProps
+public import Strata.DL.Lambda.DatatypeFactoryWFProps
 public import StrataBoole.HoareLogic.HoareLift
 import all Strata.Languages.Core.Factory
 import all Strata.DL.Lambda.IntBoolFactory
@@ -270,43 +271,126 @@ theorem OverCore.core : OverCore Core.Factory := fun _ _ h => h
 theorem OverCore.of_eq {factory factory' : Lambda.Factory CoreLParams}
     (h : factory = factory') (h' : OverCore factory') : OverCore factory := h ▸ h'
 
-/-- A declaration keeps the function a name resolves to. -/
-theorem addToRuntimeFactory_getElem?_of {F : Lambda.Factory CoreLParams} (d : Core.Decl)
-    {x : String} {fn : Lambda.LFunc CoreLParams} (h : F[x]? = some fn) :
-    (d.addToRuntimeFactory F)[x]? = some fn := by
-  unfold Core.Decl.addToRuntimeFactory
-  split
-  · split
-    · unfold Lambda.Factory.append
-      rw [← Array.foldl_toList]
-      exact Lambda.Factory.getElem?_foldl_pushIfNew_of _ h
-    · exact h
-  · unfold Core.Decl.addFunctionsToFactory
-    split
-    · exact Lambda.Factory.getElem?_foldl_pushIfNew_of [_] h
-    · have hmap : ∀ (l : List Core.Function) (G : Lambda.Factory CoreLParams),
-          l.foldl (fun factory f => factory.pushIfNew f.toLFunc) G =
-            (l.map (·.toLFunc)).foldl Lambda.Factory.pushIfNew G := by
-        intro l
-        induction l with
-        | nil => intro G; rfl
-        | cons a l ih => intro G; simp only [List.foldl_cons, List.map_cons, ih]
-      rw [hmap]
-      exact Lambda.Factory.getElem?_foldl_pushIfNew_of _ h
-    · exact h
-
 /-- The factory visible at a procedure is over `Core.Factory`. -/
 theorem OverCore.factoryBeforeProcedure (p : Core.Program) (procName : String) :
-    OverCore (p.factoryBeforeProcedure procName) := by
-  have hfold : ∀ (ds : List Core.Decl) {F : Lambda.Factory CoreLParams}, OverCore F →
-      OverCore (ds.foldl Core.Decl.addToRuntimeFactory F) := by
-    intro ds
-    induction ds with
-    | nil => intro F h; exact h
-    | cons d ds ih =>
-      intro F h
-      exact ih fun x fn hx => addToRuntimeFactory_getElem?_of d (h x fn hx)
-  exact hfold _ OverCore.core
+    OverCore (p.factoryBeforeProcedure procName) :=
+  fun _ _ h => p.factoryBeforeProcedure_getElem?_of_core procName h
+
+/-! ## Looking a declared function up
+
+A factory finds a name through a hash map, which the kernel cannot run. The lemmas here resolve
+the name of a declared function in the factory visible at a procedure from two facts the kernel
+can check: the name is not among the names of the built-in functions, and the declarations before
+the procedure give the name to that function (`lookupDecls`, a walk of the declarations). A datatype declaration adds generated functions; their names are
+`MutualDatatype.generatedFuncNames`, so the walk does not run the generator. -/
+
+/-- The functions a declaration adds to a runtime factory, read off the declaration. -/
+@[expose] def declFuncs : Core.Decl → List (LFunc CoreLParams)
+  | .func f _ => [f.toLFunc]
+  | .recFuncBlock fs _ => fs.map (·.toLFunc)
+  | _ => []
+
+/-- The names of the functions a datatype declaration generates. -/
+@[expose] def declGenerated : Core.Decl → List String
+  | .type (.data block) _ => Lambda.MutualDatatype.generatedFuncNames block
+  | _ => []
+
+/-- The function a list of declarations gives the name `n`: the first one declared under it.
+`none` from a datatype on that generates a function of that name. -/
+@[expose] def lookupDecls (n : String) : List Core.Decl → Option (LFunc CoreLParams)
+  | [] => none
+  | d :: ds =>
+    if n ∈ declGenerated d then none
+    else ((declFuncs d).find? (fun f => f.name.name == n)).or (lookupDecls n ds)
+
+/-- A declaration that generates no function named `n` resolves `n` as the factory did, or else
+to the first function of that name it declares. -/
+theorem addToRuntimeFactory_getElem? (d : Core.Decl) (F : Lambda.Factory CoreLParams) {n : String}
+    (hn : n ∉ declGenerated d) :
+    (d.addToRuntimeFactory F)[n]? =
+      (F[n]?).or ((declFuncs d).find? (fun f => f.name.name == n)) := by
+  cases d with
+  | type t md =>
+    cases t with
+    | data block =>
+      simp only [Core.Decl.addToRuntimeFactory]
+      split
+      · rename_i fs hgen
+        simp only [Lambda.Factory.append, ← Array.foldl_toList]
+        rw [Lambda.Factory.getElem?_foldl_pushIfNew]
+        have hnames := Lambda.genBlockFactory_names hgen
+        have hnone : fs.toArray.toList.find? (fun f => f.name.name == n) = none := by
+          rw [List.find?_eq_none]
+          intro f hf hfn
+          apply hn
+          simp only [declGenerated]
+          rw [← hnames]
+          exact List.mem_map.mpr ⟨f, hf, by simpa using hfn⟩
+        simp [hnone, declFuncs]
+      · simp [declFuncs]
+    | _ => simp [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
+  | func f md =>
+    simp only [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
+    exact Lambda.Factory.getElem?_foldl_pushIfNew [f.toLFunc] F n
+  | recFuncBlock fs md =>
+    simp only [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
+    rw [← List.foldl_map]
+    exact Lambda.Factory.getElem?_foldl_pushIfNew _ F n
+  | _ => simp [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
+
+/-- Declarations keep the function a factory finds under a name. -/
+theorem foldl_addToRuntimeFactory_getElem?_of_some (ds : List Core.Decl)
+    {F : Lambda.Factory CoreLParams} {n : String} {fn : LFunc CoreLParams} (h : F[n]? = some fn) :
+    (ds.foldl Core.Decl.addToRuntimeFactory F)[n]? = some fn := by
+  induction ds generalizing F with
+  | nil => exact h
+  | cons d ds ih => exact ih (Core.Decl.addToRuntimeFactory_getElem?_of_some d h)
+
+/-- A name the factory does not resolve is resolved by the declarations as `lookupDecls` says. -/
+theorem foldl_addToRuntimeFactory_getElem?_of_lookupDecls (ds : List Core.Decl)
+    {F : Lambda.Factory CoreLParams} {n : String} {fn : LFunc CoreLParams}
+    (hF : F[n]? = none) (h : lookupDecls n ds = some fn) :
+    (ds.foldl Core.Decl.addToRuntimeFactory F)[n]? = some fn := by
+  induction ds generalizing F with
+  | nil => simp [lookupDecls] at h
+  | cons d ds ih =>
+    simp only [lookupDecls] at h
+    split at h
+    · exact absurd h (by simp)
+    · rename_i hn
+      have hA := addToRuntimeFactory_getElem? d F hn
+      rw [hF, Option.none_or] at hA
+      rw [List.foldl_cons]
+      cases hfind : (declFuncs d).find? (fun f => f.name.name == n) with
+      | none =>
+        rw [hfind] at hA h
+        rw [Option.none_or] at h
+        exact ih hA h
+      | some g =>
+        rw [hfind] at hA h
+        rw [Option.some_or] at h
+        obtain rfl := Option.some.inj h
+        exact foldl_addToRuntimeFactory_getElem?_of_some ds hA
+
+/-- **A declared function, found without running a hash map.** A name that is not a built-in
+resolves, in the factory visible to a procedure, to the first function declared under it. -/
+theorem factoryBeforeProcedure_getElem?_of_lookupDecls (p : Core.Program) (procName : String)
+    {n : String} {fn : LFunc CoreLParams} (hcore : Core.Factory[n]? = none)
+    (h : lookupDecls n (p.declsBeforeProcedure procName) = some fn) :
+    (p.factoryBeforeProcedure procName)[n]? = some fn :=
+  foldl_addToRuntimeFactory_getElem?_of_lookupDecls _ hcore h
+
+/-- A name that is not the name of a built-in function is not resolved by `Core.Factory`. The
+names of the built-in functions are a hypothesis, so that they are computed once. -/
+theorem coreFactory_getElem?_of_not_mem {names : List String}
+    (hnames : (Core.WFFactoryArray.map (·.func)).toList.map (·.name.name) = names)
+    {n : String} (hn : n ∉ names) : Core.Factory[n]? = none := by
+  have hcore : Core.Factory = Lambda.Factory.ofArray (Core.WFFactoryArray.map (·.func)) := rfl
+  rw [hcore, Lambda.Factory.getElem?_ofArray, List.find?_eq_none]
+  intro f hf hfn
+  apply hn
+  rw [← hnames]
+  exact List.mem_map.mpr ⟨f, hf, by simpa using hfn⟩
 
 /-! ## Operators -/
 

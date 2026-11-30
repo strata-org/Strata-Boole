@@ -8,6 +8,8 @@ module
 public import Strata.DL.Lambda.Denote.LExprDenote
 public import Strata.DL.Lambda.LExprDenoteEvalProps
 public import StrataBoole.HoareLogic.Hoare.Lift.Eval
+public import Strata.DL.Lambda.Denote.LExprDenoteSubst
+public import Strata.Languages.Core.SeqEvalProps
 import all Strata.DL.Lambda.Denote.LExprDenote
 import all Strata.DL.Lambda.LExprDenoteEval
 import all Strata.DL.Lambda.LExprWF
@@ -886,6 +888,195 @@ theorem eval_eq_denote_bool {F : Expression.Factory} {σ : CoreStore} {e : Expre
         LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty))) :=
   eval_eq_denote hb hty rfl
+
+/-! ## A declared function is its body -/
+
+/-- A valuation of the free variables for the body of a function, whose free variables are its
+parameters: every other variable is read as a default value. -/
+@[expose] noncomputable def closedVal (F : Expression.Factory) :
+    FreeVarVal CoreLParams F.model.tcInterp :=
+  fun _ s => @default _ (@SortDenote.instInhabited F.model.tcInterp F.model.allInhabited s)
+
+section Functions
+
+variable {tc : TyConstrInterp} {op : OpInterp tc} {fv : FreeVarVal CoreLParams tc} {vt : TyVarVal}
+variable {Δ : List LMonoTy} {bv : BVarVal tc vt Δ} {m : ExpressionMetadata}
+
+/-- A parameter in the valuation of a function body: the first one. -/
+theorem denote_param_self {x : CoreIdent} {T : LMonoTy} {rest : List (CoreIdent × LSort)}
+    {v : TyDenote tc vt T} {vs : HList (SortDenote tc) (rest.map Prod.snd)}
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
+    LExpr.denote tc op (IdentInterp.withArgs fv ((x, T.substTyVars vt) :: rest) (.cons v vs)) vt bv
+      (.fvar m x (some T)) T h = v := by
+  rw [Lambda.denote_fvar]
+  exact IdentInterp.withArgs_cons_self fv x _ rest v vs
+
+/-- A parameter in the valuation of a function body: one after the first. -/
+theorem denote_param_next {x y : CoreIdent} {T : LMonoTy} {s : LSort}
+    {rest : List (CoreIdent × LSort)} {v : SortDenote tc s}
+    {vs : HList (SortDenote tc) (rest.map Prod.snd)} (hne : x ≠ y)
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
+    LExpr.denote tc op (IdentInterp.withArgs fv ((y, s) :: rest) (.cons v vs)) vt bv
+        (.fvar m x (some T)) T h
+      = LExpr.denote tc op (IdentInterp.withArgs fv rest vs) vt bv (.fvar m x (some T)) T h := by
+  rw [Lambda.denote_fvar, Lambda.denote_fvar]
+  exact IdentInterp.withArgs_cons_of_ne fv _ rest v vs hne
+
+end Functions
+
+/-- A declared constant is its body, in every model of a factory that resolves its name to it. -/
+theorem op_eq_body0 {F : Expression.Factory} {name : String} {c : LMonoTy}
+    {fn : LFunc CoreLParams} {body : Expression.Expr}
+    (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp) :
+    F.model.opInterp name (c.substTyVars F.tyVarVal)
+      = LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body c hty := by
+  have h := HoareLift.opInterp_of_body F.model hlookup hbody
+  rcases fn with ⟨⟨fname, _, _, _, inputs, output, fbody, _, _, _, _, _⟩, _⟩
+  dsimp only at hname hin hout
+  subst hname hin hout
+  exact h F.tyVarVal fv hty .nil
+
+/-- A declared function of one parameter is its body. -/
+theorem op_eq_body1 {F : Expression.Factory} {name : String} {x : CoreIdent} {a c : LMonoTy}
+    {fn : LFunc CoreLParams} {body : Expression.Expr}
+    (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) :
+    (F.model.opInterp name ((tArrow a c).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal c) v
+      = LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
+          F.tyVarVal .nil body c hty := by
+  have h := HoareLift.opInterp_of_body F.model hlookup hbody
+  rcases fn with ⟨⟨fname, _, _, _, inputs, output, fbody, _, _, _, _, _⟩, _⟩
+  dsimp only at hname hin hout
+  subst hname hin hout
+  exact h F.tyVarVal fv hty (.cons v .nil)
+
+/-- A declared function of two parameters is its body. -/
+theorem op_eq_body2 {F : Expression.Factory} {name : String} {x y : CoreIdent} {a b c : LMonoTy}
+    {fn : LFunc CoreLParams} {body : Expression.Expr}
+    (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
+    (F.model.opInterp name ((tArrow a (tArrow b c)).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
+          TyDenote F.model.tcInterp F.tyVarVal c) v w
+      = LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
+            (.cons v (.cons w .nil)))
+          F.tyVarVal .nil body c hty := by
+  have h := HoareLift.opInterp_of_body F.model hlookup hbody
+  rcases fn with ⟨⟨fname, _, _, _, inputs, output, fbody, _, _, _, _, _⟩, _⟩
+  dsimp only at hname hin hout
+  subst hname hin hout
+  exact h F.tyVarVal fv hty (.cons v (.cons w .nil))
+
+/-! ### At `bool` and at `int`
+
+The same equations in the form the reading lemmas rewrite: a Boolean function holds exactly when
+its body does, and an integer function has the integer value of its body. -/
+
+section Typed
+
+variable {F : Expression.Factory} {name : String} {x y : CoreIdent} {a b : LMonoTy}
+variable {fn : LFunc CoreLParams} {body : Expression.Expr}
+
+theorem op_iff_body0 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp) :
+    toBool (F.model.opInterp name ((tBool).substTyVars F.tyVarVal)) = true
+      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body tBool hty) = true :=
+  iff_of_eq (congrArg (fun r => toBool r = true) (op_eq_body0 hlookup hname hin hout hbody hty fv))
+
+theorem op_iff_body1 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) :
+    toBool ((F.model.opInterp name ((tArrow a tBool).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal tBool) v)
+        = true
+      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
+          F.tyVarVal .nil body tBool hty) = true :=
+  iff_of_eq (congrArg (fun r => toBool r = true)
+    (op_eq_body1 hlookup hname hin hout hbody hty fv v))
+
+theorem op_iff_body2 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
+    toBool ((F.model.opInterp name ((tArrow a (tArrow b tBool)).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
+          TyDenote F.model.tcInterp F.tyVarVal tBool) v w) = true
+      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
+            (.cons v (.cons w .nil)))
+          F.tyVarVal .nil body tBool hty) = true :=
+  iff_of_eq (congrArg (fun r => toBool r = true)
+    (op_eq_body2 hlookup hname hin hout hbody hty fv v w))
+
+theorem op_int_body0 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp) :
+    toInt (F.model.opInterp name ((tInt).substTyVars F.tyVarVal))
+      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body tInt hty) :=
+  congrArg toInt (op_eq_body0 hlookup hname hin hout hbody hty fv)
+
+theorem op_int_body1 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) :
+    toInt ((F.model.opInterp name ((tArrow a tInt).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal tInt) v)
+      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
+          F.tyVarVal .nil body tInt hty) :=
+  congrArg toInt (op_eq_body1 hlookup hname hin hout hbody hty fv v)
+
+theorem op_int_body2 (hlookup : F.factory[name]? = some fn)
+    (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (fv : FreeVarVal CoreLParams F.model.tcInterp)
+    (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
+    toInt ((F.model.opInterp name ((tArrow a (tArrow b tInt)).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
+          TyDenote F.model.tcInterp F.tyVarVal tInt) v w)
+      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+          (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
+            (.cons v (.cons w .nil)))
+          F.tyVarVal .nil body tInt hty) :=
+  congrArg toInt (op_eq_body2 hlookup hname hin hout hbody hty fv v w)
+
+end Typed
+
+/-! ## Sequences -/
+
+/-- The length of a sequence is not negative, in the model of a runtime factory over
+`Core.Factory`. -/
+theorem seqLength_nonneg {F : Expression.Factory} (hfac : Eval.OverCore F.factory) {A : LMonoTy}
+    (s : TyDenote F.model.tcInterp F.tyVarVal (.tcons "Sequence" [A])) :
+    0 ≤ toInt ((F.model.opInterp "Sequence.length"
+        ((tArrow (.tcons "Sequence" [A]) tInt).substTyVars F.tyVarVal)
+        : TyDenote F.model.tcInterp F.tyVarVal (.tcons "Sequence" [A]) →
+          TyDenote F.model.tcInterp F.tyVarVal tInt) s) :=
+  Core.seqLength_nonneg F.model (hfac _ _ Core.coreFactory_seqLength)
+    (hfac _ _ Core.coreFactory_intGe) (A.substTyVars F.tyVarVal) s
 
 end Strata.Hoare.Denote
 
