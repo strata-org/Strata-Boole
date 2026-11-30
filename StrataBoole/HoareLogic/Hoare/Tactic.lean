@@ -432,16 +432,17 @@ macro_rules
 /-- Read the denotation of a condition, leaving a proposition over Lean values: `Int`, `Bool`,
 the values of the other types in the model, and the model's interpretation of the operators
 that are not built in. A typing witness is found by type checking, a variable's slot by
-`hoare_disch`. A division or remainder under a binder is read only when its divisor is a
-non-zero literal. -/
-syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
+`hoare_disch`. A division or remainder is read when its divisor is a non-zero literal, or
+non-zero by the conditions it stands under. -/
+syntax "hoare_denote_core" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
-  | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
-      (simp (config := { index := false })
+  | `(tactic| hoare_denote_core $[$loc:location]?) => `(tactic|
+      simp (config := { index := false, contextual := true })
         (disch := first
           | exact Lambda.LExpr.typeCheck_to_HasTypeA (by with_unfolding_all rfl)
           | hoare_disch
-          | (simp only [Strata.Hoare.Denote.denote_lit_int]; decide)) only
+          | (simp only [Strata.Hoare.Denote.denote_lit_int]; decide)
+          | (hoare_denote_core; omega)) only
         [Strata.Hoare.Denote.denote_add, Strata.Hoare.Denote.denote_sub,
          Strata.Hoare.Denote.denote_mul, Strata.Hoare.Denote.denote_div,
          Strata.Hoare.Denote.denote_mod, Strata.Hoare.Denote.denote_neg,
@@ -453,6 +454,7 @@ macro_rules
          Strata.Hoare.Denote.denote_eq_int, Strata.Hoare.Denote.denote_eq_bool,
          Strata.Hoare.Denote.denote_ite_int, Strata.Hoare.Denote.denote_ite_bool,
          Strata.Hoare.Denote.denote_lit_int, Strata.Hoare.Denote.denote_lit_bool,
+         Strata.Hoare.Denote.denote_lit_bv,
          Strata.Hoare.Denote.denote_var_int, Strata.Hoare.Denote.denote_var_bool,
          Strata.Hoare.Denote.denote_bvar_zero_int, Strata.Hoare.Denote.denote_bvar_succ_int,
          Strata.Hoare.Denote.denote_forall_int, Strata.Hoare.Denote.denote_exists_int,
@@ -470,7 +472,13 @@ macro_rules
          decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide, Bool.cond_decide,
          beq_iff_eq, Classical.not_not, Strata.Hoare.Eval.not_or_eq_imp,
          Strata.Hoare.Eval.eq_false_or_eq_imp,
-         true_or, or_true, true_and, and_true] $[$loc:location]?
+         true_or, or_true, true_and, and_true] $[$loc:location]?)
+
+/-- `hoare_denote_core`, then the marks on the operands are dropped. -/
+syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
+macro_rules
+  | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
+      (hoare_denote_core $[$loc:location]?
        try dsimp only [Strata.Hoare.Denote.arg] $[$loc:location]?))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
@@ -772,6 +780,29 @@ elab "hoare_nondet_values" : tactic => do
     if read then progress := true
   unless progress do throwError "hoare: no nondeterministic value to read"
 
+/-- Introduce each axiom declared before the procedure as a hypothesis named after the axiom,
+read as a proposition over Lean values. Works on
+`hax : AxiomsBeforeProcedureDecl procName p ρ`; an axiom the lifting cannot read is left as its
+evaluation. -/
+elab "hoare_axioms" : tactic => withMainContext do
+  let hax := mkIdent `hax
+  let some decl := (← getLCtx).findFromUserName? `hax | return
+  let ty := (← instantiateMVars decl.type).consumeMData
+  unless ty.isAppOfArity ``Core.Specification.AxiomsBeforeProcedureDecl 3 do return
+  let decls ← listElems (← mkAppM ``Core.Program.declsBeforeProcedure
+    #[ty.getArg! 1, ty.getArg! 0])
+  for d in decls, i in List.range decls.length do
+    let d ← whnf d
+    let (``Core.Decl.ax, #[a, _]) := d.getAppFnArgs | continue
+    let a ← whnf a
+    let (``Core.Axiom.mk, #[name, _]) := a.getAppFnArgs | continue
+    let hId := mkIdent (Name.mkSimple (← strLit name))
+    let mem ← memProof i
+    evalTactic (← `(tactic| (
+      have $hId:ident := Core.Specification.AxiomsBeforeProcedureDecl.eval_of_mem $hax:ident $mem
+      try dsimp only at $hId:ident
+      try hoare_read_hyp $hId:ident)))
+
 /-- The value of an assignment or a declaration whose right-hand side evaluation cannot read:
 the hypothesis `hev : eval F σ e = some v` gives `v` as the value `e` denotes, an `Int`, a
 `Bool` or a value of the type of `e` in the model. Fails if it reads nothing. -/
@@ -855,15 +886,33 @@ elab "hoare_read_prev" : tactic => do
   let mut progress := false
   for fv in hs do
     let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
+    -- another fact about the same slot gives the value directly
+    let other ← withMainContext do
+      let ty := (← instantiateMVars (← fv.getDecl).type).consumeMData
+      let some (_, lhs, _) := ty.eq? | return none
+      for d in ← getLCtx do
+        if d.isImplementationDetail || d.fvarId == fv then continue
+        let dty := (← instantiateMVars d.type).consumeMData
+        if let some (_, lhs', _) := dty.eq? then
+          if lhs' == lhs then return some (← Term.exprToSyntax d.toExpr)
+      return none
+    let hv := mkIdent `hv
     let read ← Tactic.tryCatch
       (Tactic.withoutRecover do
-        evalTactic (← `(tactic| (
-          simp (config := { index := false }) (disch := hoare_disch) only
-            [Strata.Hoare.Eval.UpdateState.at_self, Strata.Hoare.Eval.UpdateState.at_other_val,
-             Strata.Hoare.Eval.InitState.at_self, Strata.Hoare.Eval.InitState.at_other_val,
-             Strata.Hoare.Eval.dropVars_of_not_mem, Strata.Hoare.agreeExcept_read,
-             Option.some.injEq] at $hStx:term
-          try subst_vars)))
+        match other with
+        | some o =>
+          evalTactic (← `(tactic| (
+            have $hv:ident := Option.some.inj (($hStx).symm.trans $o)
+            try clear $hStx
+            subst $hv:ident)))
+        | none =>
+          evalTactic (← `(tactic| (
+            simp (config := { index := false }) (disch := hoare_disch) only
+              [Strata.Hoare.Eval.UpdateState.at_self, Strata.Hoare.Eval.UpdateState.at_other_val,
+               Strata.Hoare.Eval.InitState.at_self, Strata.Hoare.Eval.InitState.at_other_val,
+               Strata.Hoare.Eval.dropVars_of_not_mem, Strata.Hoare.agreeExcept_read,
+               Option.some.injEq] at $hStx:term
+            try subst_vars)))
         pure true)
       (fun _ => pure false)
     if read then progress := true
@@ -873,7 +922,7 @@ elab "hoare_read_prev" : tactic => do
 is taken apart and its runtime factory replaced by `F`, so that every evaluation in the goal is
 at `F`, which `hcore` says is over `Core.Factory`. The inputs are introduced as typed variables,
 then the entry values of the outputs, the snapshots of the `inout` parameters and the `requires`
-clauses. -/
+clauses, and last the axioms declared before the procedure. -/
 elab "hoare_open_pre" : tactic => withMainContext do
   let hpre := mkIdent `hpre
   let some decl := (← getLCtx).findFromUserName? `hpre | throwError "hoare: no hypothesis `hpre`"
@@ -912,7 +961,8 @@ elab "hoare_open_pre" : tactic => withMainContext do
     hoare_typed
     hoare_typed_outputs
     hoare_old
-    hoare_requires)))
+    hoare_requires
+    hoare_axioms)))
 
 /-- Unfold the weakest preconditions of the statements. -/
 syntax "hoare_unfold_wp" : tactic

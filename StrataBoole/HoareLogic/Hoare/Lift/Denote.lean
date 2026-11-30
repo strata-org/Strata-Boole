@@ -233,6 +233,12 @@ theorem denote_lit_bool {b : Bool}
     toBool (LExpr.denote tc op fv vt bv (.const m (.boolConst b)) tBool h) = b :=
   Lambda.denote_boolConst tc op fv vt bv h
 
+/-- A bit-vector literal is the `BitVec` it writes. -/
+theorem denote_lit_bv {n : Nat} {b : BitVec n}
+    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.const m (.bitvecConst n b)) (.bitvec n)) :
+    LExpr.denote tc op fv vt bv (.const m (.bitvecConst n b)) (.bitvec n) h = b :=
+  Lambda.denote_bitvecConst tc op fv vt bv h
+
 /-- An integer variable, read from a store that binds it to an integer of the model. -/
 theorem denote_var_int [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent} {n : Int}
     (hx : σ x = some (SemValue.ofInt tc n))
