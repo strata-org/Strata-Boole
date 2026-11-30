@@ -1523,15 +1523,18 @@ macro_rules
 
 /-! ## The pipeline -/
 
-/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. -/
+/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. A procedure without a body
+meets its contract by definition, and its goal is closed. -/
 syntax "hoare_contract" : tactic
 set_option hygiene false in
 macro_rules
-  | `(tactic| hoare_contract) => `(tactic| (
-      refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) (fun F => ?_)
-      apply Strata.Hoare.vc_entry
-      hoare_wp
-      hoare_check_supported))
+  | `(tactic| hoare_contract) => `(tactic| first
+      | exact Strata.Hoare.contractTriple_abstract _ _ _ _ (by rfl) (by rfl) (by decide)
+          (by first | rfl | decide)
+      | (refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) (fun F => ?_)
+         apply Strata.Hoare.vc_entry
+         hoare_wp
+         hoare_check_supported))
 
 /-- Introduce a verification condition, the entry implication or a loop obligation, and split it
 into one goal per condition. -/

@@ -7,21 +7,20 @@ import StrataBoole.HoareLogic.Pipeline
 
 /-! # `sum_of_slice` from dalek-lite, against `Core.Logic.Hoare`
 
-The program is the one of `StrataBooleTest/dalek_sum_of_slice.lean`, copied because the
-definition there is private.
+The program is the one of `StrataBooleTest/dalek_sum_of_slice.lean` with one difference: the
+trusted callee `Scalar_add` is declared without a body, where the generated program gives it a
+body that assumes its `ensures`. A procedure without a body is lowered to an abstract procedure,
+which a call reads through its contract.
 
-`Scalar_add` is proved as it stands: its body assumes exactly its `ensures`.
-
-`sum_of_slice` calls `Scalar_add`, and the call rule covers a callee without a body. It is
-proved for the program in which `Scalar_add` has no body (`reflect_abstract` replaces the body in
-the reflected AST). Its conditions are read as propositions over the values of the model:
-`scalars` is a value of `Sequence (Sequence (bv 8))`, and `Sequence.length`,
-`is_canonical_scalar`, `nat.toInt` and the other functions are the model's interpretations.
-The axioms declared before the procedure are hypotheses, named after the axioms, and so are the
-definitions of the functions (`<name>_def`); a sequence has a length that is not negative. Two
-conditions are arithmetic. The other five are closed from the axioms and the definitions: the
-two axioms that relate `nat.toInt` and `nat.fromInt` make a `nat` the `nat` of its integer, so
-no reasoning about the remainder is needed. -/
+`Scalar_add` meets its contract by definition. `sum_of_slice` is proved. Its conditions are read
+as propositions over the values of the model: `scalars` is a value of
+`Sequence (Sequence (bv 8))`, and `Sequence.length`, `is_canonical_scalar`, `nat.toInt` and the
+other functions are the model's interpretations. The axioms declared before the procedure are
+hypotheses, named after the axioms, and so are the definitions of the functions (`<name>_def`);
+a sequence has a length that is not negative. Two conditions are arithmetic. The other five are
+closed from the axioms and the definitions: the two axioms that relate `nat.toInt` and
+`nat.fromInt` make a `nat` the `nat` of its integer, so no reasoning about the remainder is
+needed. -/
 
 open Strata
 
@@ -82,12 +81,6 @@ spec {
   ensures Scalar_obeys_add_spec ==> result == Scalar_add_spec(self, _rhs);
   ensures nat_toInt(scalar_as_nat(result)) == nat_toInt(group_canonical(nat_add(scalar_as_nat(self), scalar_as_nat(_rhs))));
   ensures is_canonical_scalar(result);
-}
-{
-  havoc result;
-  assume [trusted_0]: Scalar_obeys_add_spec ==> result == Scalar_add_spec(self, _rhs);
-  assume [trusted_1]: nat_toInt(scalar_as_nat(result)) == nat_toInt(group_canonical(nat_add(scalar_as_nat(self), scalar_as_nat(_rhs))));
-  assume [trusted_2]: is_canonical_scalar(result);
 };
 procedure sum_of_slice (scalars : Sequence Scalar) returns (result : Scalar)
 spec {
@@ -119,37 +112,18 @@ spec {
 
 boole_reflect dalekPgm
 
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 1000000 in
 theorem Scalar_add_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple dalekPgm_ast params "Scalar_add" := by
   hoare_contract
-  all_goals hoare_vcs
-  all_goals hoare_lift
 
 /-- info: 'Strata.DalekLift.Scalar_add_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Scalar_add_contract
 
-/-! ## `sum_of_slice` over a `Scalar_add` without a body -/
-
-open Lean Elab Command in
-/-- Bind `dalekAbs_ast`: the program of `t` with the body of `Scalar_add` removed. -/
-elab "reflect_abstract " t:term : command => do
-  let prog ← liftTermElabM (Strata.Reflect.evalProgram t)
-  let prog := { prog with decls := prog.decls.map fun
-    | .proc p md =>
-      if p.header.name.name == "Scalar_add" then .proc { p with body := .abstract } md
-      else .proc p md
-    | d => d }
-  liftTermElabM (Strata.Reflect.addProgramAst ((← getCurrNamespace) ++ `dalekAbs_ast) prog)
-
-reflect_abstract dalekPgm
-
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4000000 in
 theorem sum_of_slice_contract (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple dalekAbs_ast params "sum_of_slice" := by
+    Core.Logic.Hoare.Procedure.contractTriple dalekPgm_ast params "sum_of_slice" := by
   hoare_contract
   all_goals hoare_vcs
   all_goals hoare_lift

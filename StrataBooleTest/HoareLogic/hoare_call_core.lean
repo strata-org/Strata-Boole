@@ -73,6 +73,12 @@ theorem Twice_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals omega
 
+/-! `Inc` has no body: its contract holds by definition. -/
+
+theorem Inc_contract (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple callProg params "Inc" := by
+  hoare_contract
+
 /-! The conditions of `Twice` as the lifting leaves them. The `requires` of the first call
 follows from `pos` as it stands; that of the second call is about `t'`, the value the first call
 gave `t`. -/

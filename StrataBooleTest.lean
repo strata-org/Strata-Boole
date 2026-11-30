@@ -79,6 +79,7 @@ import StrataBooleTest.HoareLogic.hoare_nondet_core
 import StrataBooleTest.HoareLogic.hoare_call_core
 import StrataBooleTest.HoareLogic.boole_globals
 import StrataBooleTest.HoareLogic.boole_exit
+import StrataBooleTest.HoareLogic.boole_call
 import StrataBooleTest.HoareLogic.boole_functions
 import StrataBooleTest.HoareLogic.dalek_lift
 import StrataBooleTest.HoareLogic.demo_pipeline
