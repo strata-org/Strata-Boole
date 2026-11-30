@@ -30,12 +30,6 @@ dialect of Strata.
   `Strata.BooleNat.prepend`.  The implementation is `natCorePreamble` in
   `StrataBoole/Verify.lean`; nothing imports this module.  `lake build StrataBoole.Nat`.
 
-### `import StrataBoole.HoareLogic.Shallow.Layer`
-
-A shallow-embedding prototype on `Std.Do`: the `ND` monad with `havoc`,
-`assume`, `assert` and `whileInv`, each with its `@[spec]` rule for `mvcgen`.
-The Hoare-logic route in `docs/HoareLogic.md` does not build on it.
-
 ### `import StrataBoole.HoareLogic.Pipeline`
 
 `boole_prove pgm proc` proves in Lean the contract of the procedure `proc` of the Boole program

@@ -39,31 +39,35 @@ semantics:
 - `Procedure.contractTriple`: `requires` and `ensures` as the triple to prove, with `old`
   snapshots and typed parameters and clauses. Its factory is Core's operators plus the
   functions declared before the procedure, with or without body
-  (`Program.factoryBeforeProcedure`). Datatype declarations add nothing to it, and the
-  program's axioms are not in the precondition.
+  (`Program.factoryBeforeProcedure`). Datatype declarations add their constructors,
+  testers and destructors (strata-org/Strata#1502). Its
+  precondition assumes the axioms declared before the procedure
+  (`AxiomsBeforeProcedureDecl`), since strata-org/Strata#1499.
 - Strata's notion of correctness, `ProcedureAssertsValidOnTraces.denote`: every assertion
   on every run is valid and the postconditions hold, from entry environments satisfying
   the axioms declared before the procedure (`AxiomsBeforeProcedureDecl`).
-  `Strata/Transform/SpecHoareConnection.lean` takes a triple to assertion validity on
-  every run, given termination.
+  The partial triple also asks that the assertions of every finite execution hold,
+  finished or not, so a proved contract triple gives all of this notion
+  (`procedureAssertsValidOnTraces_of_contractTriple`) without a termination premise. The
+  rules kept their signatures; only proofs that unfold the triple change.
 - Denotational evaluation (since November 2026): `Expression.eval` is `LExpr.denoteEval`
   over the factory and a model of it, and stores hold semantic values. Lifting lemmas
   exist for `+`, `-`, `*` and the comparisons on `int`, three `bv16` operators, free
   variables, `==` and `if` (`IntEvalProps.lean`, `BitVecEvalProps.lean`), with a generic
   one for any binary operator that has a concrete evaluation (`eval_app2_op`).
 
-Its tests prove some twenty procedures by hand, with `native_decide` for facts about the
-AST; none uses axioms, datatypes, maps or sequences. There is no automation and its
+Its tests prove procedures by hand, with `native_decide` for facts about the AST, among
+them ones with axioms, datatypes, maps and sequences. There is no automation and its
 authors plan none: the triple is their specification of partial correctness, and
 generating verification conditions against it is open to others. So the tactic is ours to
 build, on a stable target.
 
 ## Plan
 
-1. **Tactic.** State the contract triple with `AxiomsBeforeProcedureDecl` added to its
-   precondition, so the axioms are available as Strata's notion of correctness assumes
-   them. A theorem to write takes a proved triple to the part of that notion about runs
-   that finish; the part about runs that do not also needs termination. Apply the rules
+1. **Tactic.** Prove Strata's contract triple. Its precondition has the axioms declared
+   before the procedure, as Strata's notion of correctness assumes them, and a proved
+   triple gives all of that notion (`procedureAssertsValidOnTraces_of_contractTriple`).
+   Apply the rules
    backwards and discharge their side conditions: `exitsCoveredByBlocks`, and `PostWF` for
    a block that declares nothing, by evaluation on the concrete AST; `PostWF` for a block
    with declarations from `denoteEval_congr`, since a postcondition does not read the
@@ -74,27 +78,60 @@ build, on a stable target.
    of the `StrataBoole/Deep/` experiment (fork branch `exp/deep-embedding`), retargeted to
    Strata's `Triple`.
 2. **Lifting.** Turn each goal into a proposition over Lean values: a store slot of type
-   `int` is an `Int`, and evaluating an operator on values is the Lean operation. Done:
-   Strata's lemmas, plus `Bool.And`, `Bool.Or` and `==` on integers in
-   `StrataBoole/HoareLogic/HoareLift.lean`. To write: the other Boolean connectives, `div` and `mod`,
-   the `bv` operators and conversions, `Map` and `Sequence` operators (from the factory
-   axioms), quantifiers, and user functions (a function equals its body in every model).
+   `int` is an `Int`, and evaluating an operator on values is the Lean operation. These are
+   lemmas in Strata, next to its `IntEvalProps`.
+   - Done: the integer operators and comparisons, equality and conditionals.
+   - In review: the Boolean connectives, `Sequence.length`, `select` and `select!` with the
+     facts their axioms give in every model, and that the factory of any procedure
+     resolves the built-ins as `Core.Factory` does (strata-org/Strata#1506); `div` and
+     `mod` at a non-zero divisor (strata-org/Strata#1507).
+   - In `StrataBoole/HoareLogic/HoareLift.lean`, until Strata has them: the Boolean of an integer
+     equality, reading a variable of the store inside a denotation, and a function as its
+     body from a factory lookup.
+   - The `bv` operators and conversions and `Map` follow when a program needs them.
+
+   Lifting a clause takes five steps, done by hand once in
+   `StrataBooleTest/HoareLogic/hoare_lift_forall.lean` for a quantified clause of the shape
+   `dalek_sum_of_slice` has:
+   1. evaluation to `true` is the denotation being `true`
+      (`LExpr.denoteEval_eq_ofBool_iff`);
+   2. the store types the variables as the clause does, so annotating changes nothing
+      (`LExpr.annotateFvars_eq_self`);
+   3. Strata's `denotes` tactic computes the denotation: a quantifier becomes a Lean `∀`,
+      the body a term in the model's operators;
+   4. a variable read from the store is the value the store holds
+      (`HoareLift.fvarVal_of_store`);
+   5. the built-in operators are their Lean operations (the `_opInterp_of_lookup` lemmas),
+      and a user function is its body where the proof needs it
+      (`HoareLift.opInterp_of_body`).
+
+   So the lemmas for the benchmark are there once the two pull requests merge, and what is
+   left of this step is the tactic that runs the five steps. Its code has to live in a
+   module that imports Strata's denotation modules with `import all`, since `denotes` and
+   its lemmas are internal to them.
+
    This is `core_lift` of the same experiment.
 3. **Boole entry.** `Strata.Boole.typeCheck` gives the type-checked Core program of a
    `#strata program Boole` block as a Lean term, and the triple is stated on its
-   procedures, as in `hoare_max2.lean`. The prototype's `shallow_reflect` (fork branch)
-   wraps this as a command.
+   procedures, as in `hoare_max2.lean`. A reflection command on a fork branch wraps this.
 4. **The model, in Strata.** Not needed to prove a triple, needed to trust one.
-   - Datatypes: constructors, testers and destructors enter the visible factory
-     (`Lambda.genBlockFactory` generates them), and the model's datatype laws, today
-     disjointness and injectivity, gain inversion and induction.
+   - Datatypes: done upstream. Constructors, testers and destructors are in the visible
+     factory (`Program.factoryBeforeProcedure` folds with `Decl.addToRuntimeFactory`,
+     strata-org/Strata#1502), and the model's datatype laws are disjointness, injectivity,
+     inversion and induction.
    - A model exists for a program's factory with its axioms, built on the carrier
      (Decisions). This rules out a vacuous triple, and proves the `nat` bridge axioms of
-     the intended `nat` instead of assuming them.
-   - `contractTriple` and `call_of_contract` carry the axioms, so a callee's proof may
-     use them.
-   - Function preconditions and termination of recursive functions, which the solver path
-     checks, stated beside the triple.
+     the intended `nat` instead of assuming them. A model holds every function to its
+     body, so termination of recursive functions belongs here: a terminating definition
+     always has a solution, a non-terminating one may have none.
+   - At a call, the callee's axioms are shown in the callee's entry store
+     (`call_of_contract` asks for them). For axioms that read no variable and a callee
+     declared no later than the caller, they follow from the caller's entry
+     (`AxiomsBeforeProcedureDecl.callee`, strata-org/Strata#1501), and
+     `Hoare.frame_factory` carries the caller's entry assumption to each call.
+   - Function preconditions, stated beside the triple. A precondition is an annotation and
+     a function stays total, so the triple holds without it; the checks the solver path
+     makes, such as sequence bounds, are a separate property.
    - Rules for nondeterministic `if` and `while`.
 5. **Boole semantics.** A Boole interpreter proved to agree with `toCoreProgram`, so that
    Boole has a meaning in its own terms and the lowering is proved, not trusted. It
@@ -114,8 +151,14 @@ then the benchmark below.
 - Core first, then Boole: Core is where the proved semantics lives, so a Boole semantics
   has something to agree with.
 - Goals over Lean values come from lifting, not from a monadic encoding, so
-  `Std.Do`/`mvcgen` (`StrataBoole/HoareLogic/Shallow/Layer.lean`) is off the path.
+  `Std.Do`/`mvcgen` is off the path.
 - Failure is never vacuous: a construct the tactic cannot handle leaves its goal open.
+- Termination is a separate proof. The tactic proves the partial triple. Strata has
+  total-correctness triples since November 2026 (`Core.Logic.HoareTotal`,
+  `Procedure.contractTripleTotal`, a `while_rule` with a natural-number measure), and
+  `TripleWith.of_partial_of_true` gives the total triple from the partial one and a total
+  triple with postcondition `True`. So termination needs only a measure per loop, reuses
+  the partial proof unchanged, and follows the benchmark.
 - Datatypes: keep Strata's approach of stating their laws as conditions on every model,
   and supply the model from one generic carrier, a single inductive of constructor
   applications with a well-sortedness predicate (`DT.Carrier`, strata-org/Strata#1493,
@@ -124,7 +167,7 @@ then the benchmark below.
   path's goals must equal its denotation, which is over the carrier too. Readable goals
   are notation added later.
 - This is a deep embedding with shallow goals: the program stays data, and the user sees
-  goals over Lean values. The `Shallow` names in the tree are the earlier prototype's.
+  goals over Lean values.
 
 ## Coverage
 
@@ -136,27 +179,33 @@ then the benchmark below.
 | `Map`, `Sequence`, `Set`, `string` | constrained in every model; lifting to add (step 2) |
 | functions, with or without body | in the model |
 | `axiom` | through `AxiomsBeforeProcedureDecl` (step 1); assumed until step 4 |
-| datatypes, `nat` | not in the model: constructors are unconstrained symbols (step 4) |
+| datatypes, `nat` | constructors, testers and destructors in the visible factory (strata-org/Strata#1502), with disjointness, injectivity, inversion and induction |
 
 ## Target: `dalek_sum_of_slice`
 
-`StrataBooleTest/dalek_sum_of_slice.lean` (branch `demo/dalek-sum-of-slice`, 36
-obligations on the solver path) is the program this route has to reach. On the current
-Strata it type checks, both contracts pass `contractChecksTyped`, and caller and callee
-see the same factory, as `call_of_contract` requires.
+`StrataBooleTest/dalek_sum_of_slice.lean` is the program this route has to reach. On this
+branch it is checked on the solver path only, with all 36 obligations passing as on the
+frozen demo branch; the demo's kernel stage relied on the trusted bridge of
+`gen_smt_vcs_boole` and is not carried over. On the current Strata it type checks, both
+contracts pass `contractChecksTyped`, and caller and callee see the same factory, as
+`call_of_contract` requires.
 
 | It uses | Step |
 | --- | --- |
 | a `for` loop with six invariants and a `call`, `exit`, `assume`, two declarations without initialiser | 1 |
-| integer arithmetic with `div` and `mod`, `&&`, `==>`, `<=` and `as_uint` on `bv W8`, `Sequence` `select`, `select!` and `length`, quantifiers, thirteen functions | 2 |
+| `&&`, `==>`, `<=`, `<`, `Sequence` `select` and `length`, a quantified `requires` and invariant, functions to unfold (`Scalar_add_req`, `scalar_congruent_nat` and those they call) | 2 |
 | 19 axioms, 12 of them the `nat` library's | assumed until 4 |
 
 - `nat` is used only through its library and those axioms, so the proof should need no
   datatype reasoning and does not wait on step 4.
-- The callee is trusted, with body `assume false`. A call runs the callee's body, so
-  every obligation of the caller after the first call holds vacuously. The benchmark
-  needs a body that can run, such as assigning an arbitrary value and assuming the
-  `ensures`: a change to the benchmark and its translation, not to Strata.
+- `as_uint`, `select!` and the byte arithmetic occur only in the body of `u8_32_as_nat`,
+  which the proof does not open. `Int.Mod` enters through the `nat` library's axiom for
+  `nat.mod`, not through the procedure.
+- The callee is trusted. Its body gives the result an arbitrary value and assumes each
+  `ensures` (`assume [trusted_k]`), so a call can run and what the callee promises is
+  its contract. A body `assume false` would also meet the contract, but a call runs the
+  callee's body, and every obligation of the caller after the first call would hold
+  vacuously.
 - Lifted goals stay within what lean-smt closes (`Int`, `Bool`, `BitVec`): sequences as
   a length and an index function, `nat` through `nat.toInt`.
 
@@ -168,9 +217,11 @@ written:
 | Trusted today | Removed by |
 | --- | --- |
 | the Boole to Core lowering | step 5 |
-| the program's axioms, and that a model of the program with them exists | step 4 |
-| function preconditions and termination, which the triple does not state | step 4 |
+| the program's axioms, and that a model of the program with them exists, which for recursive functions includes their termination | step 4 |
 | the Lean compiler, through `native_decide` on facts about the AST | kernel-checked facts in the tactic |
+
+Function preconditions and the termination of loops are not assumed: the partial triple
+does not claim them, and each is a separate proof (step 4 and Decisions).
 
 The solver path trusts the lowering and the axioms too, and in addition Strata's
 transformation pipeline, the SMT encoding and the solver. The tactic needs no adequacy
@@ -194,8 +245,8 @@ kernel checks that proof for each program.
 - Not covered yet: `call`, `exit`, loop measures, `bv`, `choose`, `bool` parameters.
 - `max2` is proved against Strata's triple by hand (`StrataBooleTest/HoareLogic/hoare_max2.lean`):
   `contractTriple_of_core_typed`, then `block`, `block`, `ite` and `set`, side conditions
-  by `native_decide`, operators lifted with Strata's lemmas and
-  `StrataBoole/HoareLogic/HoareLift.lean`. It is the specification of the tactic for straight-line
+  by `native_decide`, operators lifted with Strata's lemmas (`IntEvalProps`,
+  `BoolEvalProps`) and `StrataBoole/HoareLogic/HoareLift.lean`. It is the specification of the tactic for straight-line
   bodies with `if`.
 - What the hand proof settled: under the module system, facts about factory entries need
   `import all` and `simp`, not `rfl`. Typing derivations no longer have to be written:
@@ -203,36 +254,40 @@ kernel checks that proof for each program.
 - Risk: discharging the side conditions is the bulk of step 1. Strata's hand proof of a
   two-branch `if` is some 25 lines, its call test some 1400 lines for three procedures.
 - `StrataBooleTest/HoareLogic/generic_datatypes.lean` is a first prototype of the carrier.
-  `StrataBoole/HoareLogic/Shallow/Layer.lean` is kept until the first milestone.
 
 ## Strata changes for this route
 
 This branch pins the `integration/lean-route` branch of the fork: Strata main plus the
-pull requests below that are still open. The pin returns to strata-org/Strata when they
-merge.
+pull requests below that are still open, strata-org/Strata#1501, strata-org/Strata#1493,
+strata-org/Strata#1506, strata-org/Strata#1507 and strata-org/Strata#1483. The pin returns
+to strata-org/Strata when they merge.
 
 | Change | State | Used by |
 | --- | --- | --- |
 | strata-org/Strata#1498: rules `init_nondet`, `havoc`, `assume`, `assert`, and the forms of the last two that read a condition by evaluation | merged | step 1 |
 | strata-org/Strata#1492: public unfolding lemmas for quantifiers and binders | merged | quantifier lifting in step 2 |
-| strata-org/Strata#1493: datatypes in the SMT denotation, with the generic carrier | open, not reviewed | the SMT path now, the model of step 4 later |
+| strata-org/Strata#1499: the contract triple assumes the axioms declared before the procedure, and a proved triple gives the contract of Strata's notion of correctness | merged | step 1 |
+| strata-org/Strata#1501: the callee's axioms at a call from the caller's entry, and a frame rule for facts about the factory | open | calls in step 1 |
+| strata-org/Strata#1502: the constructors, testers and destructors of a datatype in the factory visible to a procedure | merged | datatypes in step 4 |
+| strata-org/Strata#1493: datatypes in the SMT denotation, with the generic carrier | open, in review | the SMT path now, the model of step 4 later |
+| strata-org/Strata#1506: evaluation lemmas for sequences and the Boolean connectives, and the built-ins in the factory of any procedure | open | step 2 |
+| strata-org/Strata#1507: evaluation lemmas for integer division and remainder | open | step 2 |
 | strata-org/Strata#1496: `Map` and `Sequence` statements had no execution, and models did not have to satisfy their axioms | closed, fixed upstream by the denotational evaluation | step 2 |
 | strata-org/Strata#1490: the SMT path refuses the VCs its denotation does not cover | merged | Goal |
 
 The integration branch also carries strata-org/Strata#1483, which concerns the solver path
-only. Nothing of step 4 has a pull request yet; its shape is the last two open questions.
+only. Of step 4, the datatype functions are merged (strata-org/Strata#1502); the rest has
+no pull request yet.
 
 ## Open questions
 
-- Termination: `while_rule` is partial correctness, while Strata's notion of correctness
-  also covers runs that never finish. Add a total-correctness rule, or check `decreases`
-  separately?
 - `cover` is a reachability check, not a Hoare fact. How to state it?
 - Goal names: carry the program's clause names into the goals the tactic leaves.
-- Datatypes and program models in the Hoare logic (step 4): no upstream test uses either,
-  so agree the shape with Strata before building.
-- Trusted procedures: `Triple` runs a callee's body, while Strata also has a
-  contract-based call semantics (`EvalCmdExtContractE`). Should a triple over it exist?
+- Program models (step 4): how to show that a model of a program's factory and axioms
+  exists. Agree the shape with Strata before building.
+- Trusted procedures: `Triple` runs a callee's body, so a trusted callee needs a body that
+  assumes its contract (Target). That body can go once Core's semantics gives a bodyless
+  procedure a meaning.
 
 ## Sources
 
