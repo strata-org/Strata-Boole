@@ -68,11 +68,11 @@ procedure D(a : (Map int T), n : int) returns ()
 #end
 
 /-- info:
-Obligation: callElimAssert_Q_requires_1_630_2
+Obligation: $__callElimAssert_Q_requires_1_630_2
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_P_requires_0_481_5
+Obligation: $__callElimAssert_P_requires_0_481_5
 Property: assert
 Result: ✅ pass
 

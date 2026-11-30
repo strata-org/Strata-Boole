@@ -67,13 +67,13 @@ private def callHelper (p : StrataDDM.Program) : Except String (List String) := 
     match d with
     | .proc p _ =>
       -- CFG bodies: call extraction not yet implemented for unstructured programs.
-      let stmts := match p.body with | .structured ss => ss | .cfg _ => []
+      let stmts := match p.body with | .structured ss _ => ss | .cfg _ _ | .abstract => []
       stmts.findSome? fun
         | .block _ stmts _ => stmts.findSome? fun
-          | .cmd (.call pname args _) =>
+          | .cmd (.call pname _ args _) =>
             some s!"call {pname}({", ".intercalate (args.map fmtCallArg)})"
           | _ => none
-        | .cmd (.call pname args _) =>
+        | .cmd (.call pname _ args _) =>
           some s!"call {pname}({", ".intercalate (args.map fmtCallArg)})"
         | _ => none
     | _ => none
@@ -117,47 +117,21 @@ spec
 
 /-- info: [Strata.Core] Type checking succeeded.
 
-
-VCs:
-Label: inc_ensures_1_2593
-Property: assert
-Assumptions:
-inc_requires_0_2575: int.gt(z@1, 0)
-Obligation:
-true
-
-Label: callElimAssert_inc_requires_0_2575_6
-Property: assert
-Assumptions:
-main_caller_requires_2_2709: z@3 == 10
-main_caller_requires_3_2729: g@3 == 0
-Obligation:
-int.gt(z@3, 0)
-
-Label: main_caller_ensures_4_2748
-Property: assert
-Assumptions:
-main_caller_requires_2_2709: z@3 == 10
-main_caller_requires_3_2729: g@3 == 0
-callElimAssume_inc_ensures_1_2593_7: g@5 == int.add(int.add(g@3, 5), z@5)
-Obligation:
-g@5 == 15
-
 ---
 info:
-Obligation: inc_ensures_1_2593
+Obligation: inc_ensures_1_2613
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_inc_requires_0_2575_6
+Obligation: $__callElimAssert_inc_requires_0_2595_6
 Property: assert
 Result: ✅ pass
 
-Obligation: main_caller_ensures_4_2748
+Obligation: main_caller_ensures_4_2768
 Property: assert
 Result: ❓ unknown
 Model:
-(g@5, 5) (g@3, 0) (z@3, 10) (z@5, 0)-/
+(g@9, 5) (z@2, 10) (g@0, 0) (z@10, 0)-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" callerPgm
 

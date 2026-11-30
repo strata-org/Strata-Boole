@@ -76,11 +76,11 @@ Obligation: parse_surjective_seed_post_parse_surjective_seed_ensures_1_1513_call
 Property: assert
 Result: ✅ pass
 
-Obligation: assume_callElimAssume_theorem_serialize_parse_roundtrip_ensures_0_1277_1_calls_option..val_0
+Obligation: assume_$__callElimAssume_theorem_serialize_parse_roundtrip_ensures_0_1277_1_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assume_callElimAssume_theorem_serialize_parse_roundtrip_ensures_0_1277_1_calls_option..val_1
+Obligation: assume_$__callElimAssume_theorem_serialize_parse_roundtrip_ensures_0_1277_1_calls_option..val_1
 Property: assert
 Result: ✅ pass
 
