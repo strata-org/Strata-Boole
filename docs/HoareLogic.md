@@ -217,6 +217,7 @@ written:
 | Trusted today | Removed by |
 | --- | --- |
 | the Boole to Core lowering | step 5 |
+| the contract of a procedure declared without a body: its `ensures` are assumed at every call and never checked, as in Boogie; its `requires` are still checked at every call (`StrataBooleTest/HoareLogic/boole_trusted.lean`) | giving the procedure a body and proving its contract |
 | the program's axioms, and that a model of the program with them exists, which for recursive functions includes their termination | step 4 |
 | the Lean compiler, through `native_decide` on facts about the AST | kernel-checked facts in the tactic |
 
