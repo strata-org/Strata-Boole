@@ -320,9 +320,9 @@ Obligation: sum_of_slice_ensures_8_9904
 Property: assert
 Result: ✅ pass
 -/
--- Symbolic execution, not Strata's default wp VC generator: in wp's form of the loop body the
--- invariant `acc` = `sum_of_scalars` comes back `unknown` from cvc5. The limit is per check,
--- and the two loop checks take 10 to 20 s on an idle machine.
+-- Symbolic execution, not Strata's default wp VC generator: on wp's form of the loop body cvc5
+-- times out on the invariant `acc` = `sum_of_scalars` (strata-org/Strata#1512). The limit is
+-- per check, and the two loop checks take 10 to 20 s on an idle machine.
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" sumofsliceTranslatedSeed
   (options := { Core.VerifyOptions.quiet with solverTimeout := 60, vcgen := .symbolic })

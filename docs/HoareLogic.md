@@ -398,6 +398,16 @@ Lean, and its carrier is the one for the models of Next steps.
 
 ## Related work
 
+Strata now has a tactic of its own for contracts, `gen_hoare_vcs`, added after the Strata
+commit this package uses. It does not prove the contract of the program as written. Strata's
+verifier first rewrites a program: a loop becomes checks of its invariant, and a call becomes
+the assumption of the callee's `ensures`. `gen_hoare_vcs` proves the contract of the rewritten
+program. That the original program then meets its contract depends on the rewriting being
+correct; Strata proves this for some of the rewrites, but it is not part of this theorem. The
+tactic also runs the rewriting code and accepts its result through `native_decide`, which adds
+an axiom to the proof. The route described here proves the contract of the program before any
+rewriting, handles loops and calls with Strata's proved rules, and adds no axiom.
+
 Other approaches to program verification inside Lean:
 
 - [Foundational Multi-Modal Program Verifiers (Loom, POPL'26)](https://ilyasergey.net/assets/pdf/papers/loom-popl26.pdf):
