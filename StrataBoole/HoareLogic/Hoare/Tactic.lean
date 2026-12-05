@@ -1320,11 +1320,11 @@ elab "hoare_open_call" : tactic => withMainContext do
   evalTactic (← `(tactic| case fac => assumption))
   evalTactic (← `(tactic| case ax =>
     first
-      | (refine Core.Specification.AxiomsBeforeProcedureDecl.callee ?hbefore ?hclosed ?hf
+      | (refine Core.Specification.AxiomsBeforeProcedureDecl.callee ?hbefore ?htyped ?hf
           $hax:ident
          case hf => rfl
          case hbefore => decide
-         case hclosed => decide)
+         case htyped => decide)
       | fail "hoare: the axioms visible to the callee do not follow from the caller's"))
   evalTactic (← `(tactic| case' pre =>
     refine Strata.Hoare.preAsPredicate_intro ?_

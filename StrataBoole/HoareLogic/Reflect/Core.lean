@@ -102,9 +102,20 @@ partial def sortE : Lambda.LSort → Lean.Expr
 def mkArray (ty : Lean.Expr) (xs : List Lean.Expr) : Lean.Expr :=
   mkApp2 (mkConst ``List.toArray [0]) ty (mkList ty xs)
 
+def carrierE : Strata.Str.Carrier → Lean.Expr
+  | .bytes => mkConst ``Strata.Str.Carrier.bytes
+  | .units => mkConst ``Strata.Str.Carrier.units
+  | .units32 => mkConst ``Strata.Str.Carrier.units32
+  | .codePoints => mkConst ``Strata.Str.Carrier.codePoints
+  | .smt => mkConst ``Strata.Str.Carrier.smt
+
+/-- A string constant as `StrOf.mk l rfl`: the kernel checks that `l` fits the carrier. -/
 partial def constE : Lambda.LConst → Lean.Expr
   | .intConst i => mkApp (mkConst ``Lambda.LConst.intConst) (toExpr i)
-  | .strConst s => mkApp (mkConst ``Lambda.LConst.strConst) (toExpr s)
+  | .strConst c s =>
+    mkApp2 (mkConst ``Lambda.LConst.strConst) (carrierE c)
+      (mkApp3 (mkConst ``Strata.Str.StrOf.mk) (carrierE c) (toExpr s.val)
+        (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)))
   | .rationalConst r =>
     mkApp (mkConst ``Lambda.LConst.rationalConst)
       (mkApp2 (mkConst ``Rat.divInt) (toExpr r.num) (toExpr (r.den : Int)))
@@ -117,6 +128,10 @@ partial def constE : Lambda.LConst → Lean.Expr
   | .sequenceConst s es =>
     mkApp2 (mkConst ``Lambda.LConst.sequenceConst) (sortE s)
       (mkArray (mkConst ``Lambda.LConst) (es.toList.map constE))
+  | .dataConst n argSorts sort args =>
+    mkApp4 (mkConst ``Lambda.LConst.dataConst) (toExpr n)
+      (mkList (mkConst ``Lambda.LSort) (argSorts.map sortE)) (sortE sort)
+      (mkArray (mkConst ``Lambda.LConst) (args.toList.map constE))
 
 def quantE : Lambda.QuantifierKind → Lean.Expr
   | .all => mkConst ``Lambda.QuantifierKind.all

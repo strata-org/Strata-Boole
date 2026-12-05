@@ -9,7 +9,7 @@ public import Strata.DL.Lambda.Denote.LExprDenote
 public import Strata.DL.Lambda.LExprDenoteEvalProps
 public import StrataBoole.HoareLogic.Hoare.Lift.Eval
 public import Strata.DL.Lambda.Denote.LExprDenoteSubst
-public import Strata.Languages.Core.SeqEvalProps
+public import Strata.Languages.Core.FactoryOpsEvalProps.SeqEvalProps
 import all Strata.DL.Lambda.Denote.LExprDenote
 import all Strata.DL.Lambda.LExprDenoteEval
 import all Strata.DL.Lambda.LExprWF

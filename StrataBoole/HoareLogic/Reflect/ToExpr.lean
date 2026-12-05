@@ -31,6 +31,14 @@ deriving instance ToExpr for Lambda.QuantifierKind
 deriving instance ToExpr for Lambda.LMonoTy
 deriving instance ToExpr for Lambda.LTy
 deriving instance ToExpr for Lambda.LSort
+deriving instance ToExpr for Strata.Str.Carrier
+
+/-- A string as `StrOf.mk l rfl`: the kernel checks that `l` fits the carrier. -/
+instance (c : Strata.Str.Carrier) : ToExpr (Strata.Str.StrOf c) where
+  toExpr s := mkApp3 (mkConst ``Strata.Str.StrOf.mk) (toExpr c) (toExpr s.val)
+    (mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true))
+  toTypeExpr := mkApp (mkConst ``Strata.Str.StrOf) (toExpr c)
+
 deriving instance ToExpr for Lambda.LConst
 deriving instance ToExpr for Lambda.Identifier
 deriving instance ToExpr for Imperative.CheckAttr

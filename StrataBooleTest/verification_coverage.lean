@@ -223,11 +223,11 @@ Obligation: testEnsuresCallee_ensures_21_2030
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_testEnsuresCallee_requires_19_1946_2
+Obligation: $__callElimAssert_testEnsuresCallee_requires_19_1946_2
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_testEnsuresCallee_requires_19_1946_7
+Obligation: $__callElimAssert_testEnsuresCallee_requires_19_1946_7
 Property: assert
 Result: ✅ pass
 
@@ -247,7 +247,7 @@ Obligation: contradictoryEnsuresClause_ensures_29_3054
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_contradictoryEnsuresClause_requires_28_2984_12
+Obligation: $__callElimAssert_contradictoryEnsuresClause_requires_28_2984_12
 Property: assert
 Result: ✅ pass
 

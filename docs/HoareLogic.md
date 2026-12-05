@@ -80,11 +80,11 @@ build, on a stable target.
 2. **Lifting.** Turn each goal into a proposition over Lean values: a store slot of type
    `int` is an `Int`, and evaluating an operator on values is the Lean operation. These are
    lemmas in Strata, next to its `IntEvalProps`.
-   - Done: the integer operators and comparisons, equality and conditionals.
-   - In review: the Boolean connectives, `Sequence.length`, `select` and `select!` with the
-     facts their axioms give in every model, and that the factory of any procedure
-     resolves the built-ins as `Core.Factory` does (strata-org/Strata#1506); `div` and
-     `mod` at a non-zero divisor (strata-org/Strata#1507).
+   - Done: the integer operators and comparisons, equality and conditionals; the Boolean
+     connectives, `Sequence.length`, `select` and `select!` with the facts their axioms
+     give in every model, and that the factory of any procedure resolves the built-ins as
+     `Core.Factory` does (strata-org/Strata#1506); `div` and `mod` at a non-zero divisor
+     (strata-org/Strata#1507).
    - In `StrataBoole/HoareLogic/HoareLift.lean`, until Strata has them: the Boolean of an integer
      equality, reading a variable of the store inside a denotation, and a function as its
      body from a factory lookup.
@@ -267,27 +267,25 @@ kernel checks that proof for each program.
 
 ## Strata changes for this route
 
-This branch pins the `integration/lean-route` branch of the fork: Strata main plus the
-pull requests below that are still open, strata-org/Strata#1501, strata-org/Strata#1493,
-strata-org/Strata#1506, strata-org/Strata#1507 and strata-org/Strata#1483. The pin returns
-to strata-org/Strata when they merge.
+This branch pins strata-org/Strata main, which has every pull request below except
+strata-org/Strata#1493. Nothing on this branch needs that one yet.
 
 | Change | State | Used by |
 | --- | --- | --- |
 | strata-org/Strata#1498: rules `init_nondet`, `havoc`, `assume`, `assert`, and the forms of the last two that read a condition by evaluation | merged | step 1 |
 | strata-org/Strata#1492: public unfolding lemmas for quantifiers and binders | merged | quantifier lifting in step 2 |
 | strata-org/Strata#1499: the contract triple assumes the axioms declared before the procedure, and a proved triple gives the contract of Strata's notion of correctness | merged | step 1 |
-| strata-org/Strata#1501: the callee's axioms at a call from the caller's entry, and a frame rule for facts about the factory | open | calls in step 1 |
+| strata-org/Strata#1501: the callee's axioms at a call from the caller's entry, and a frame rule for facts about the factory | merged | calls in step 1 |
 | strata-org/Strata#1502: the constructors, testers and destructors of a datatype in the factory visible to a procedure | merged | datatypes in step 4 |
 | strata-org/Strata#1493: datatypes in the SMT denotation, with the generic carrier | open, in review | the SMT path now, the model of step 4 later |
-| strata-org/Strata#1506: evaluation lemmas for sequences and the Boolean connectives, and the built-ins in the factory of any procedure | open | step 2 |
-| strata-org/Strata#1507: evaluation lemmas for integer division and remainder | open | step 2 |
+| strata-org/Strata#1506: evaluation lemmas for sequences and the Boolean connectives, and the built-ins in the factory of any procedure | merged | step 2 |
+| strata-org/Strata#1507: evaluation lemmas for integer division and remainder | merged | step 2 |
 | strata-org/Strata#1496: `Map` and `Sequence` statements had no execution, and models did not have to satisfy their axioms | closed, fixed upstream by the denotational evaluation | step 2 |
 | strata-org/Strata#1490: the SMT path refuses the VCs its denotation does not cover | merged | Goal |
 
-The integration branch also carries strata-org/Strata#1483, which concerns the solver path
-only. Of step 4, the datatype functions are merged (strata-org/Strata#1502); the rest has
-no pull request yet.
+strata-org/Strata#1483, which concerns the solver path only, is merged as well. Of step 4,
+the datatype functions are merged (strata-org/Strata#1502); the rest has no pull request
+yet.
 
 ## Open questions
 

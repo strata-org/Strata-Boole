@@ -8,8 +8,8 @@ module
 public import Strata.Languages.Core.Logic.Hoare
 public import Strata.Languages.Core.Logic.ContractToHoareTripleProps
 public import Strata.Languages.Core.Logic.HoareCall
-public import Strata.Languages.Core.IntEvalProps
-public import Strata.Languages.Core.BoolEvalProps
+public import Strata.Languages.Core.FactoryOpsEvalProps.IntEvalProps
+public import Strata.Languages.Core.FactoryOpsEvalProps.BoolEvalProps
 public import Strata.Languages.Core.InstWellFormedSemanticsEval
 import all Strata.Languages.Core.Factory
 import all Strata.DL.Lambda.IntBoolFactory
@@ -23,8 +23,8 @@ import all Strata.DL.Lambda.LExprDenoteEval
 
 Strata evaluates Core expressions denotationally and provides the evaluation of the integer
 operators, literals, variables, equality and conditionals
-(`Strata.Languages.Core.IntEvalProps`) and of the Boolean connectives
-(`Strata.Languages.Core.BoolEvalProps`). This module adds what the Boole programs need on
+(`Strata.Languages.Core.FactoryOpsEvalProps.IntEvalProps`) and of the Boolean connectives
+(`Strata.Languages.Core.FactoryOpsEvalProps.BoolEvalProps`). This module adds what the Boole programs need on
 top of them and Strata does not have yet: the Boolean of an integer equality
 (`eval_eq_ints`), reading a variable of the store inside a denotation (`fvarVal_of_store`),
 and a function as its body from a factory lookup (`opInterp_of_body`). Step 2 of

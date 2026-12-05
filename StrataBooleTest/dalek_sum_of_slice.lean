@@ -290,7 +290,15 @@ Obligation: init_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_Scalar_add_requires_1_9398_3
+Obligation: $__callElimAssert_Scalar_add_requires_1_9398_3
+Property: assert
+Result: ✅ pass
+
+Obligation: loop_invariant_end_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: loop_invariant_end_calls_sum_of_scalars_0
 Property: assert
 Result: ✅ pass
 
@@ -330,6 +338,9 @@ Obligation: sum_of_slice_ensures_8_10270
 Property: assert
 Result: ✅ pass
 -/
+-- Symbolic execution, not Strata's default wp VC generator: in wp's form of the loop body the
+-- invariant `acc` = `sum_of_scalars` comes back `unknown` from cvc5. The limit is per check,
+-- and the two loop checks take 10 to 20 s on an idle machine.
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" sumofsliceTranslatedSeed
-  (options := { Core.VerifyOptions.quiet with solverTimeout := 30 })
+  (options := { Core.VerifyOptions.quiet with solverTimeout := 60, vcgen := .symbolic })
