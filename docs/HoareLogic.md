@@ -271,7 +271,7 @@ the following is trusted:
 | --- | --- | --- |
 | Core's semantics and the definition of the contract triple | They are the statement of the theorem: what an execution is, and what it means to meet a contract. | nothing: this is the specification |
 | The Boole front end: the parser, the translation to Core (`toCoreProgram`) and Core's type checker | The theorem is about their output. Boole has no semantics of its own yet. | a semantics for Boole that the translation is proved to preserve |
-| The reflection | `boole_reflect` computes that output with compiled code and writes it out as a term, with source locations erased. That the term is the output is tested, not proved: the tests run the translation again and compare (`boole_reflect.lean`, `dalek_lift.lean`). | a kernel-checked equality |
+| The reflection | `boole_reflect` computes that output with compiled code and writes it out as a term, with source locations erased. That the term is the output is checked, not proved: each time, `boole_reflect` runs the translation again and compares the result with the term, also with compiled code. | a kernel-checked equality |
 | The program's axioms and the definitions of its recursive functions | They are assumed. If nothing satisfies them, the theorem holds vacuously. | a model that satisfies them |
 | The contract of a procedure declared without a body | It is assumed at each call. | a body and a proof of its triple |
 | The contract as written | The theorem proves this contract, whatever was intended. | |

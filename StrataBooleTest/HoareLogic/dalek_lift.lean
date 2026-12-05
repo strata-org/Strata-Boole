@@ -35,15 +35,6 @@ namespace Strata.DalekLift
 
 boole_reflect sumofsliceTranslatedSeed
 
-/-! The term `boole_reflect` binds is the type-checked Core program of the source: the
-lowering is run again and its result compared with the bound term. -/
-
-/-- info: true -/
-#guard_msgs in
-#eval match Strata.Reflect.coreProgram sumofsliceTranslatedSeed with
-  | .ok cp => decide (cp = sumofsliceTranslatedSeed_ast)
-  | .error _ => false
-
 theorem Scalar_add_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple sumofsliceTranslatedSeed_ast params "Scalar_add" := by
   hoare_contract
