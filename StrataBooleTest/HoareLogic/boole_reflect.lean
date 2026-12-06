@@ -10,8 +10,8 @@ import StrataBoole.HoareLogic.Reflect.Boole
 
 `boole_reflect` binds the type-checked Core program to `<p>_ast` and each of its procedures to
 `<name>_ast`, with the source locations of the procedures' expressions erased. The literals must
-be the very values the type checker produced, up to that erasure (both are computed and compared
-here), and they must compute by kernel reduction. The programs cover `havoc` and `assume`, `Map`
+be the very values the type checker produced, up to that erasure (`boole_reflect` compares
+them, and its comparison is tested here), and they must compute by kernel reduction. The programs cover `havoc` and `assume`, `Map`
 types, quantifiers, nested loops, metadata and provenance. -/
 
 namespace Strata.ReflectTest
@@ -146,43 +146,19 @@ boole_reflect loopNestedPgm
 
 example : Core.Procedure := sum_to_ast
 
-/-- Every procedure of the type-checked program, with the locations of its expressions erased,
-is among the reflected literals, and conversely. -/
-def reflectedFaithfully (pgm : StrataDDM.Program) (asts : List Core.Procedure) : Bool :=
-  match Strata.Reflect.typeCheckStr pgm with
-  | .ok cp =>
-    let procs := cp.decls.filterMap fun
-      | .proc p _ => some (Core.Procedure.mapExprs Core.eraseLocs p)
-      | _ => none
-    procs.length == asts.length && procs.all fun p => asts.any fun a => decide (p = a)
-  | .error _ => false
+/-! `boole_reflect` has compared these definitions with a second run of the lowering
+(`reflectsFaithfully`), and fails where they differ. The comparison tells a program, and a
+procedure, from another one. -/
 
-/-- info: [true, true, true, true, true, true] -/
+/-- info: [true, false, false] -/
 #guard_msgs in
-#eval [reflectedFaithfully pickNatPgm [pick_nat_ast],
-       reflectedFaithfully sumToPgm [sum_to_ast],
-       reflectedFaithfully findMaxPgm [witnessOccurs_ast, findMax_ast],
-       reflectedFaithfully loopNoStatePgm [loop_no_state_ast],
-       reflectedFaithfully loopOneVarPgm [loop_one_var_ast],
-       reflectedFaithfully loopNestedPgm [loop_nested_ast]]
+#eval [Strata.Reflect.reflectsFaithfully sumToPgm [sum_to_ast] (some sumToPgm_ast),
+       Strata.Reflect.reflectsFaithfully sumToPgm [sum_to_ast] (some findMaxPgm_ast),
+       Strata.Reflect.reflectsFaithfully sumToPgm [pick_nat_ast] (some sumToPgm_ast)]
 
 /-! The whole program is bound as well, named after the identifier. -/
 
 example : Core.Program := findMaxPgm_ast
-
-def programFaithful (pgm : StrataDDM.Program) (ast : Core.Program) : Bool :=
-  match Strata.Reflect.coreProgram pgm with
-  | .ok cp => decide (cp = ast)
-  | .error _ => false
-
-/-- info: [true, true, true, true, true, true] -/
-#guard_msgs in
-#eval [programFaithful pickNatPgm pickNatPgm_ast,
-       programFaithful sumToPgm sumToPgm_ast,
-       programFaithful findMaxPgm findMaxPgm_ast,
-       programFaithful loopNoStatePgm loopNoStatePgm_ast,
-       programFaithful loopOneVarPgm loopOneVarPgm_ast,
-       programFaithful loopNestedPgm loopNestedPgm_ast]
 
 /-! ## Declarations other than procedures
 
@@ -208,10 +184,6 @@ spec { ensures r == twice(x); }
 
 #guard_msgs in
 boole_reflect declsPgm
-
-/-- info: true -/
-#guard_msgs in
-#eval programFaithful declsPgm declsPgm_ast
 
 def hasKind (p : Core.Program) (k : Core.Decl → Bool) : Bool := p.decls.any k
 

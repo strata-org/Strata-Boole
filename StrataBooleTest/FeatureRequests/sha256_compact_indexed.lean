@@ -345,11 +345,11 @@ Obligation: set_w15_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_3
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_3
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_8
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_8
 Property: assert
 Result: ✅ pass
 
@@ -361,11 +361,11 @@ Obligation: set_w2_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_13
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_13
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_18
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_18
 Property: assert
 Result: ✅ pass
 
@@ -385,15 +385,15 @@ Obligation: set_block_local_calls_Sequence.update_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_23
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_23
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_28
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_28
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_33
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_33
 Property: assert
 Result: ✅ pass
 
@@ -401,15 +401,15 @@ Obligation: set_t1_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_38
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_38
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_43
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_43
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_rotate_right_requires_1_3773_48
+Obligation: $__callElimAssert_rotate_right_requires_1_3773_48
 Property: assert
 Result: ✅ pass
 
@@ -509,11 +509,11 @@ Obligation: init_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: callElimAssert_to_u32s_requires_4_4106_52
+Obligation: $__callElimAssert_to_u32s_requires_4_4106_52
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_compress_u32_requires_10_5085_57
+Obligation: $__callElimAssert_compress_u32_requires_10_5085_57
 Property: assert
 Result: ✅ pass
 

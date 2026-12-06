@@ -98,7 +98,7 @@ No obligation checks `bigger` or `impossible`. The call in `Unmet` fails its `re
 
 /--
 info:
-Obligation: callElimAssert_nonneg_2
+Obligation: $__callElimAssert_nonneg_2
 Property: assert
 Result: ✅ pass
 
@@ -106,7 +106,7 @@ Obligation: res
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_nonneg_6
+Obligation: $__callElimAssert_nonneg_6
 Property: assert
 Result: ❌ fail
 

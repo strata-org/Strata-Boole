@@ -5,7 +5,7 @@
 -/
 module
 
-public import Strata.Languages.Core.IntEvalProps
+public import Strata.Languages.Core.FactoryOpsEvalProps.IntEvalProps
 public import Strata.Languages.Core.ProgramProps
 public import Strata.DL.Lambda.DatatypeFactoryWFProps
 public import StrataBoole.HoareLogic.HoareLift
