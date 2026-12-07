@@ -73,7 +73,7 @@ theorem Twice_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals omega
 
-/-! `Inc` has no body: its contract holds by definition. -/
+/-! `Inc` has no body: its contract is trusted. -/
 
 theorem Inc_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple callProg params "Inc" := by

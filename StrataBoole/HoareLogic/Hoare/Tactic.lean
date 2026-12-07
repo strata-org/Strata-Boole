@@ -1826,8 +1826,8 @@ macro_rules
 
 /-! ## The pipeline -/
 
-/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. A procedure without a body
-meets its contract by definition, and its goal is closed. -/
+/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. The contract of a procedure
+without a body is trusted, and its goal is closed. -/
 syntax "hoare_contract" : tactic
 set_option hygiene false in
 macro_rules

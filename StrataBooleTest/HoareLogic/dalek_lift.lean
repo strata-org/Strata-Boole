@@ -14,7 +14,7 @@ The program is `sumofsliceTranslatedSeed` of `StrataBooleTest/dalek_sum_of_slice
 translator's output, which that file checks with cvc5. Its trusted callee `Scalar_add` has no
 body: it is lowered to an abstract procedure, which a call reads through its contract.
 
-`Scalar_add` meets its contract by definition. `sum_of_slice` is proved, twice.
+The contract of `Scalar_add` is trusted. `sum_of_slice` is proved, twice.
 
 Its conditions are goals about uninterpreted types and functions: `scalars` is a value of the
 type variable `Sequence_Sequence_bv8`, and `Sequence.length`, `is_canonical_scalar`, `nat.toInt`
