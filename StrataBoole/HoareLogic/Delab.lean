@@ -3,7 +3,7 @@
 
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -/
-import Lean
+import Lean.PrettyPrinter.Delaborator
 import Strata.Languages.Core.Procedure
 import StrataBoole.HoareLogic.Hoare.Lift.Denote
 
