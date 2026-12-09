@@ -44,6 +44,7 @@ import StrataBooleTest.FeatureRequests.datatypes_and_selectors
 import StrataBooleTest.FeatureRequests.decreases_metadata
 import StrataBooleTest.FeatureRequests.early_return
 import StrataBooleTest.FeatureRequests.higher_order_encoding
+import StrataBooleTest.FeatureRequests.hoare_route_gaps
 import StrataBooleTest.FeatureRequests.horner_poly_eval
 import StrataBooleTest.FeatureRequests.lambda_closure
 import StrataBooleTest.FeatureRequests.map_extensionality
