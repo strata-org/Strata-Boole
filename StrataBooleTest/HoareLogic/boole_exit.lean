@@ -61,12 +61,12 @@ Supported: an `exit` at the end of the block it leaves.
 #guard_msgs in
 boole_prove exitPgm escape
 
-/-- info: 'Strata.BooleTest.last_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.exitPgm.last_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms last_contract
+#print axioms exitPgm.last_contract
 
-/-- info: 'Strata.BooleTest.skipRest_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.exitPgm.skipRest_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms skipRest_contract
+#print axioms exitPgm.skipRest_contract
 
 end Strata.BooleTest

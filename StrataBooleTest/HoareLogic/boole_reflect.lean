@@ -9,7 +9,7 @@ import StrataBoole.HoareLogic.Reflect.Boole
 /-! # Reflection of the type-checked Core procedure
 
 `boole_reflect` binds the type-checked Core program to `<p>_ast` and each of its procedures to
-`<name>_ast`, with the source locations of the procedures' expressions erased. The literals must
+`<p>.<name>_ast`, with the source locations of the procedures' expressions erased. The literals must
 be the very values the type checker produced, up to that erasure (`boole_reflect` compares
 them, and its comparison is tested here), and they must compute by kernel reduction. The programs cover `havoc` and `assume`, `Map`
 types, quantifiers, nested loops, metadata and provenance. -/
@@ -144,7 +144,7 @@ boole_reflect loopOneVarPgm
 #guard_msgs in
 boole_reflect loopNestedPgm
 
-example : Core.Procedure := sum_to_ast
+example : Core.Procedure := sumToPgm.sum_to_ast
 
 /-! `boole_reflect` has compared these definitions with a second run of the lowering
 (`reflectsFaithfully`), and fails where they differ. The comparison tells a program, and a
@@ -152,9 +152,9 @@ procedure, from another one. -/
 
 /-- info: [true, false, false] -/
 #guard_msgs in
-#eval [Strata.Reflect.reflectsFaithfully sumToPgm [sum_to_ast] (some sumToPgm_ast),
-       Strata.Reflect.reflectsFaithfully sumToPgm [sum_to_ast] (some findMaxPgm_ast),
-       Strata.Reflect.reflectsFaithfully sumToPgm [pick_nat_ast] (some sumToPgm_ast)]
+#eval [Strata.Reflect.reflectsFaithfully sumToPgm [sumToPgm.sum_to_ast] sumToPgm_ast,
+       Strata.Reflect.reflectsFaithfully sumToPgm [sumToPgm.sum_to_ast] findMaxPgm_ast,
+       Strata.Reflect.reflectsFaithfully sumToPgm [pickNatPgm.pick_nat_ast] sumToPgm_ast]
 
 /-! The whole program is bound as well, named after the identifier. -/
 
@@ -199,18 +199,18 @@ locations again changes nothing. -/
 
 /-- info: [true, true, true] -/
 #guard_msgs in
-#eval [decide (Core.Procedure.mapExprs Core.eraseLocs sum_to_ast = sum_to_ast),
-       decide (Core.Procedure.mapExprs Core.eraseLocs findMax_ast = findMax_ast),
-       decide (Core.Procedure.mapExprs Core.eraseLocs loop_nested_ast = loop_nested_ast)]
+#eval [decide (Core.Procedure.mapExprs Core.eraseLocs sumToPgm.sum_to_ast = sumToPgm.sum_to_ast),
+       decide (Core.Procedure.mapExprs Core.eraseLocs findMaxPgm.findMax_ast = findMaxPgm.findMax_ast),
+       decide (Core.Procedure.mapExprs Core.eraseLocs loopNestedPgm.loop_nested_ast = loopNestedPgm.loop_nested_ast)]
 
 /-! The literal computes by kernel reduction. -/
 
-example : sum_to_ast.header.name.name = "sum_to" := rfl
-example : sum_to_ast.spec.preconditions.toList.length = 1 := rfl
-example : sum_to_ast.spec.postconditions.toList.length = 1 := rfl
+example : sumToPgm.sum_to_ast.header.name.name = "sum_to" := rfl
+example : sumToPgm.sum_to_ast.spec.preconditions.toList.length = 1 := rfl
+example : sumToPgm.sum_to_ast.spec.postconditions.toList.length = 1 := rfl
 
 /-- The lowering wraps the body in a block named after the procedure. -/
-example : (match sum_to_ast.body with
+example : (match sumToPgm.sum_to_ast.body with
     | .structured [.block "sum_to" _ _] _ => true
     | _ => false) = true := by
   decide

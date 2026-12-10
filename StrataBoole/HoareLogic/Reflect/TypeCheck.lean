@@ -42,6 +42,44 @@ def eraseProcedureLocs (p : Core.Program) : Core.Program :=
 def coreProgram (p : StrataDDM.Program) : Except String Core.Program :=
   (typeCheckStr p).map eraseProcedureLocs
 
+/-! ## The labels the source writes
+
+The lowering labels a clause written without a label `<kind>_<counter>_<offset>`. The Core
+program does not say which of its labels were written and which were made up this way; the
+source does. A written label is a `[name]` node of the syntax tree. -/
+
+mutual
+/-- The written labels of an operation, added to `acc`. -/
+partial def opLabels (o : StrataDDM.Operation) (acc : Array String) : Array String :=
+  let acc :=
+    if o.name.name == "label" || o.name.name == "declLabel" then
+      match (o.args[0]? : Option StrataDDM.Arg) with
+      | some (StrataDDM.ArgF.ident _ l) => acc.push l
+      | _ => acc
+    else acc
+  o.args.foldl (fun acc a => argLabels a acc) acc
+
+/-- The written labels of an argument, added to `acc`. -/
+partial def argLabels (a : StrataDDM.Arg) (acc : Array String) : Array String :=
+  match a with
+  | .op o => opLabels o acc
+  | .expr e => exprLabels e acc
+  | .option _ (some a) => argLabels a acc
+  | .seq _ _ l => l.foldl (fun acc a => argLabels a acc) acc
+  | _ => acc
+
+/-- The written labels of an expression, added to `acc`. -/
+partial def exprLabels (e : StrataDDM.ExprF StrataDDM.SourceRange) (acc : Array String) :
+    Array String :=
+  match e with
+  | .app _ e a => argLabels a (exprLabels e acc)
+  | _ => acc
+end
+
+/-- The labels the source of `p` writes. -/
+def writtenLabels (p : StrataDDM.Program) : Array String :=
+  p.commands.foldl (fun acc o => opLabels o acc) #[]
+
 unsafe def evalProgramUnsafe (t : Term) : TermElabM Core.Program := do
   let ty := mkApp2 (mkConst ``Except [.zero, .zero]) (mkConst ``String) (mkConst ``Core.Program)
   let r ← Term.evalTerm (Except String Core.Program) ty
@@ -54,5 +92,12 @@ unsafe def evalProgramUnsafe (t : Term) : TermElabM Core.Program := do
 locations of its procedures' expressions erased (`coreProgram`). -/
 @[implemented_by evalProgramUnsafe]
 opaque evalProgram (t : Term) : TermElabM Core.Program
+
+unsafe def evalStringsUnsafe (t : Term) : TermElabM (Array String) :=
+  Term.evalTerm (Array String) (mkApp (mkConst ``Array [.zero]) (mkConst ``String)) t
+
+/-- The value of the term `t : Array String`, computed by compiled code. -/
+@[implemented_by evalStringsUnsafe]
+opaque evalStrings (t : Term) : TermElabM (Array String)
 
 end Strata.Reflect

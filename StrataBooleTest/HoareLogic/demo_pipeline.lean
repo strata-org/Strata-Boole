@@ -70,7 +70,7 @@ spec {
 boole_reflect demoPgm
 
 /--
-info: def Strata.PipelineDemo.max2_ast : Core.Procedure :=
+info: def Strata.PipelineDemo.demoPgm.max2_ast : Core.Procedure :=
 ⟦procedure max2(x : int, y : int, out r : int)
     spec {
       ensures [ge_x]: r >= x;
@@ -82,10 +82,10 @@ info: def Strata.PipelineDemo.max2_ast : Core.Procedure :=
     }⟧
 -/
 #guard_msgs in
-#print max2_ast
+#print demoPgm.max2_ast
 
 /--
-info: def Strata.PipelineDemo.loopSimple_ast : Core.Procedure :=
+info: def Strata.PipelineDemo.demoPgm.loopSimple_ast : Core.Procedure :=
 ⟦procedure loopSimple(n : int, out r : int)
     spec {
       requires [nonneg]: n >= 0;
@@ -106,7 +106,7 @@ info: def Strata.PipelineDemo.loopSimple_ast : Core.Procedure :=
     }⟧
 -/
 #guard_msgs in
-#print loopSimple_ast
+#print demoPgm.loopSimple_ast
 
 theorem max2_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple demoPgm_ast params "max2" := by
@@ -219,8 +219,8 @@ boole_prove demoPgm caller
 #guard_msgs in
 #print axioms loopSimple_contract
 
-/-- info: 'Strata.PipelineDemo.sumTo_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.PipelineDemo.morePgm.sumTo_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms sumTo_contract
+#print axioms morePgm.sumTo_contract
 
 end Strata.PipelineDemo

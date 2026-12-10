@@ -67,8 +67,12 @@ spec {
 
 boole_reflect callPgm
 
-example : Inc_ast.body = .abstract := rfl
+example : callPgm.Inc_ast.body = .abstract := rfl
 
+/--
+info: boole_prove: `Inc` has no body; its contract is trusted, and the theorem holds by the definition of the triple
+-/
+#guard_msgs in
 boole_prove callPgm Inc
 boole_prove callPgm Twice
 
@@ -100,12 +104,12 @@ example (params : Core.Logic.InitEnvWFParams) :
   goal_names
   all_goals omega
 
-/-- info: 'Strata.BooleTest.Inc_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.callPgm.Inc_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Inc_contract
+#print axioms callPgm.Inc_contract
 
-/-- info: 'Strata.BooleTest.Twice_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.callPgm.Twice_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Twice_contract
+#print axioms callPgm.Twice_contract
 
 end Strata.BooleTest

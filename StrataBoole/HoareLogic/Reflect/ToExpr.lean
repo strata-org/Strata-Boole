@@ -12,7 +12,7 @@ time. That result is a value in the elaborator's memory, not a term the kernel c
 with: the lowering is built from `partial` definitions, so `typeCheck p` never reduces. To
 state and prove anything about the program, each procedure is turned back into a closed term
 made of constructors and literals (`ToExpr`) and bound to a definition
-`<name>_ast : Core.Procedure`; the whole program is bound as well, since its functions, axioms
+`<p>.<name>_ast : Core.Procedure`; the whole program is bound as well, as `<p>_ast`, since its functions, axioms
 and type declarations give the procedure's names their meaning. On these definitions `rfl`,
 `simp` and `decide` work by structural reduction.
 

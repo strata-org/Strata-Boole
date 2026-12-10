@@ -63,19 +63,27 @@ spec {
 
 boole_reflect trustedPgm
 
-example : Inc_ast.body = .abstract := rfl
-example : Never_ast.body = .abstract := rfl
+example : trustedPgm.Inc_ast.body = .abstract := rfl
+example : trustedPgm.Never_ast.body = .abstract := rfl
 
 /-! ## The `ensures` of a procedure without a body are assumed -/
 
+/--
+info: boole_prove: `Inc` has no body; its contract is trusted, and the theorem holds by the definition of the triple
+-/
+#guard_msgs in
 boole_prove trustedPgm Inc
 boole_prove trustedPgm Relies
+/--
+info: boole_prove: `Never` has no body; its contract is trusted, and the theorem holds by the definition of the triple
+-/
+#guard_msgs in
 boole_prove trustedPgm Never
 boole_prove trustedPgm Absurd
 
-/-- info: 'Strata.BooleTest.Trusted.Absurd_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.Trusted.trustedPgm.Absurd_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Absurd_contract
+#print axioms trustedPgm.Absurd_contract
 
 /-! ## Its `requires` are checked at the call -/
 

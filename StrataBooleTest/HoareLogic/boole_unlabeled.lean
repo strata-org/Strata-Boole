@@ -77,8 +77,8 @@ example (params : Core.Logic.InitEnvWFParams) :
 
 boole_prove unlabeledPgm Use
 
-/-- info: 'Strata.BooleTest.Unlabeled.Use_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.Unlabeled.unlabeledPgm.Use_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Use_contract
+#print axioms unlabeledPgm.Use_contract
 
 end Strata.BooleTest.Unlabeled

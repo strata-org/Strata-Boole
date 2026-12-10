@@ -43,7 +43,7 @@ spec {
 boole_reflect displayPgm
 
 /--
-info: def Strata.BooleTest.Display.Above_ast : Core.Procedure :=
+info: def Strata.BooleTest.Display.displayPgm.Above_ast : Core.Procedure :=
 ⟦procedure Above(n : int, out r : int)
     spec {
       requires [unbounded]: forall x : int :: exists x1 : int :: x1 > x + n;
@@ -51,10 +51,10 @@ info: def Strata.BooleTest.Display.Above_ast : Core.Procedure :=
     }⟧
 -/
 #guard_msgs in
-#print Above_ast
+#print displayPgm.Above_ast
 
 /--
-info: def Strata.BooleTest.Display.Named_ast : Core.Procedure :=
+info: def Strata.BooleTest.Display.displayPgm.Named_ast : Core.Procedure :=
 ⟦procedure Named(x : int, out r : bool)
     spec {
       requires [unbounded]: forall x2 : int :: exists x3 : int :: x3 > x2 + x + x1(x2);
@@ -65,6 +65,6 @@ info: def Strata.BooleTest.Display.Named_ast : Core.Procedure :=
     }⟧
 -/
 #guard_msgs in
-#print Named_ast
+#print displayPgm.Named_ast
 
 end Strata.BooleTest.Display

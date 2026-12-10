@@ -86,8 +86,8 @@ boole_prove functionsPgm pair
 #guard_msgs in
 #print axioms doubled_contract
 
-/-- info: 'Strata.BooleTest.pair_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Strata.BooleTest.functionsPgm.pair_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms pair_contract
+#print axioms functionsPgm.pair_contract
 
 end Strata.BooleTest

@@ -26,6 +26,9 @@ Statement metadata is replaced by `MetaData.empty` and the source location of ev
 by `Core.valueLoc`: evaluation reads neither (`Core.Expression.eval_eraseLocs`). Type
 declarations and CFG bodies are rejected.
 
+The term is written out from a value computed by compiled code, and `core_reflect` does not
+compare it with a second run of the translation, as `boole_reflect` does.
+
 This file is not a `module`, so its elaborator needs no `meta` phase annotations. A file that
 uses `core_reflect` imports it as an ordinary file. -/
 
