@@ -119,10 +119,10 @@ theorem ratio_contract (params : Core.Logic.InitEnvWFParams) :
 /--
 error: unsolved goals
 case same
-F : Core.Expression.Factory
+F✝ : Core.Expression.Factory
 x y : Int
-σ' : Core.CoreStore
-⊢ Lambda.LExpr.denoteEval F σ' ⟪r == x / y⟫ = some (Imperative.HasBool.ttVal F)
+σ'✝ : Core.CoreStore
+⊢ Lambda.LExpr.denoteEval F✝ σ'✝ ⟪r == x / y⟫ = some (Imperative.HasBool.ttVal F✝)
 -/
 #guard_msgs in
 example (params : Core.Logic.InitEnvWFParams) :

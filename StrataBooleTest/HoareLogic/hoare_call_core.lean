@@ -96,8 +96,8 @@ case res
 n : Int
 hpos : n ≥ 0
 t t' m : Int
-hbigger✝ : t' > n
-hbigger : m > t'
+hbigger : t' > n
+hbigger' : m > t'
 ⊢ m > n
 -/
 #guard_msgs in
@@ -110,7 +110,7 @@ example (params : Core.Logic.InitEnvWFParams) :
 /--
 error: hoare: no rule for the call
   ⟦call Id(n, out m)⟧
-Supported: a call of a procedure without a body and without `inout` parameters, with no function or datatype declared between it and the caller.
+hoare: the callee has a body; only a call of a procedure without a body is supported
 -/
 #guard_msgs in
 example (params : Core.Logic.InitEnvWFParams) :

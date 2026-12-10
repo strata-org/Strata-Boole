@@ -9,7 +9,7 @@ import StrataBooleTest.HoareLogic.boole_imported_program
 
 `sharedPgm` is defined and reflected in `boole_imported_program.lean`. The table of reflected
 programs comes with the import. So `boole_prove` finds the program and its procedures here and
-reflects nothing again. -/
+reflects nothing again, and the tactics know the labels the source writes. -/
 
 namespace Strata.BooleTest.Imported
 
@@ -31,6 +31,33 @@ boole_prove sharedPgm Inc
 /-- error: boole_prove: `sharedPgm` declares no procedure `absent` -/
 #guard_msgs in
 boole_prove sharedPgm absent
+
+/-! `requires_1_2` and `lemma_2_1` have the form of a generated label. The source writes them,
+so they are the names of the goals and the hypotheses. -/
+
+/--
+error: unsolved goals
+case requires_1_2
+n : Int
+hlemma_2_1 : n ≥ 0
+m : Int
+hbigger : m > n
+⊢ m ≥ 0
+
+case res
+n : Int
+hlemma_2_1 : n ≥ 0
+m m' : Int
+hbigger : m > n
+hbigger' : m' > m
+⊢ m' > n
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple sharedPgm_ast params "Twice" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
 
 #guard_msgs in
 boole_prove sharedPgm Twice

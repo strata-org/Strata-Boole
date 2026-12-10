@@ -88,8 +88,8 @@ i max maxIndex : Int
 hbounds : 1 ≤ i ∧ i ≤ n
 habove : ∀ (v : Int), 0 ≤ v ∧ v < i → max ≥ select nums v
 hwitness : (0 ≤ maxIndex ∧ maxIndex < i) ∧ max = select nums maxIndex
-hguard✝ : i < n
-hguard : select nums i > max
+hguard : i < n
+hguard' : select nums i > max
 ⊢ ∀ (v : Int), 0 ≤ v ∧ v < i + 1 → select nums i ≥ select nums v
 -/
 #guard_msgs in

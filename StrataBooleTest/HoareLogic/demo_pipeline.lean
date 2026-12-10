@@ -206,10 +206,101 @@ boole_prove demoPgm max2Wrong
 /--
 error: hoare: no rule for the call
   ⟦call max2(x, x, out r)⟧
-Supported: a call of a procedure without a body and without `inout` parameters, with no function or datatype declared between it and the caller.
+hoare: the callee has a body; only a call of a procedure without a body is supported
 -/
 #guard_msgs in
 boole_prove demoPgm caller
+
+/-! `with tac` closes the conditions with `tac`. The error of `tac` on a condition it does not
+close is reported next to the condition. A procedure with type parameters and a procedure the
+program does not declare are refused before the triple is opened.
+
+A clause that was read stays a hypothesis under its name, also one that is an equation
+(`kept`). An `assume` is read with the run, so a division after it is read with its divisor
+known to be non-zero (`quotient`). -/
+
+def otherPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure square (x: int) returns (r: int)
+spec {
+  ensures [nonneg]: (r >= 0);
+}
+{
+  r := x * x;
+};
+
+procedure same<T> (x: T) returns (r: T)
+spec {
+  ensures [res]: (r == x);
+}
+{
+  r := x;
+};
+
+procedure kept (x: int) returns (r: int)
+spec {
+  requires [one]: (x == 1);
+  ensures [six]: (r == 6);
+}
+{
+  r := x + 5;
+};
+
+procedure quotient (x: int, y: int) returns (q: int)
+spec {
+  ensures [bounded]: (q * y <= x);
+}
+{
+  assume [nonzero]: (y != 0);
+  q := x div y;
+};
+#end
+
+/--
+error: Unknown identifier `no_such_lemma`
+---
+error: unsolved goals
+case nonneg
+x : Int
+⊢ x * x ≥ 0
+-/
+#guard_msgs in
+boole_prove otherPgm square with exact no_such_lemma x
+
+/-- error: hoare: the procedure has type parameters; this is not supported yet -/
+#guard_msgs in
+boole_prove otherPgm same
+
+/--
+trace: case six
+x : Int
+hone : x = 1
+⊢ x + 5 = 6
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple otherPgm_ast params "kept" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals (trace_state; omega)
+
+boole_prove otherPgm quotient with exact Int.ediv_mul_le _ hnonzero
+
+/-- info: 'Strata.PipelineDemo.otherPgm.quotient_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms otherPgm.quotient_contract
+
+/--
+error: hoare: the program has no procedure
+  "absent"
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple otherPgm_ast params "absent" := by
+  hoare_contract
 
 /-- info: 'Strata.PipelineDemo.max2_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -10,22 +10,25 @@ import StrataBoole.HoareLogic.Lift.Names
 
 /-! # The tactics
 
-* `hoare_wp` walks a statement list with the `wp`-form rules, synthesizing every intermediate
-  assertion by unification and discharging the structural side conditions (the declared names,
-  the write set, `exitsCoveredByBlocks`) on the concrete AST. At a `while` it builds the
-  invariant predicate from the program's `invariant` clauses and reads the body's write set
-  (`hoare_loop`); the body is verified under its entry store. It stops at a statement no rule
-  covers, leaving that goal open.
+* `hoare_wp` walks a statement list with the `wp`-form rules: for each statement the rule its
+  constructor names, synthesizing every intermediate assertion by unification and discharging
+  the structural side conditions (the declared names, the write set, `exitsCoveredByBlocks`) on
+  the concrete AST. At a `while` it builds the invariant predicate from the program's
+  `invariant` clauses and reads the body's write set (`hoare_loop`); the body is verified under
+  its entry store. A rule that does not apply, and a statement without a rule, stop it with an
+  error that names the statement.
 * `hoare_contract` opens `Procedure.contractTriple`: the runtime factory `F` of the entry, the
   two blocks around the body, then `hoare_wp`, so that what is left is the implication from
   `entryPre` to the synthesized precondition, which contains the preservation and exit
   obligations of each loop at the loop's entry.
-* `hoare_vcs` introduces that implication statement by statement, opens each loop obligation it
-  meets (`hoare_open_loop`) and splits the conjunctions the rules leave, so that each
-  verification condition is its own goal with the run's store facts as hypotheses; a variable
-  the loop does not write is read through the agreement with the entry store (`hagree`).
+* `hoare_vcs` opens that implication, each step the one the shape of the condition asks: a
+  statement of the run is introduced, a loop obligation (`hoare_open_loop`) and the condition
+  of a call (`hoare_open_call`) are opened, a conjunction is split. Each verification condition
+  becomes its own goal with the run's store facts as hypotheses; a variable the loop does not
+  write is read through the agreement with the entry store.
 * `hoare_lift` evaluates the stores and reads the conditions, leaving goals over `Int` and
-  `Bool`.
+  `Bool`. Its steps are repeated until none reads anything more, so their order does not decide
+  what is read.
 
 Typical use: `hoare_contract <;> hoare_vcs <;> hoare_lift <;> omega`.
 
@@ -34,7 +37,11 @@ variable as an `Int` or a `Bool` named like the variable, `hoare_requires` and
 `hoare_invariants` lift each clause into a hypothesis named after its label, and the goal tags
 read `then.<label>`, `else.<label>`, `step.<label>` (an invariant preserved by the body) and
 `exit.<label>` (a condition after a loop), as `StrataBoole/HoareLogic/Lift/Names.lean` defines
-them. This file is not a `module`, so its elaborators need no `meta` phase annotations. -/
+them. No two hypotheses made for the user have the same name, and none has the name of a
+variable: a name that is taken is primed (`Naming`). The hypotheses the tactics keep for
+themselves, such as the runtime factory and the store facts, are found by what they state
+(`OwnHyp`), never by a name; a goal shows them as inaccessible. This file is not a `module`, so
+its elaborators need no `meta` phase annotations. -/
 
 namespace Strata.Hoare
 
@@ -49,19 +56,139 @@ def tripleStmts : TacticM Expr := do
     throwError "hoare: not a triple{indentExpr ty}"
   return ty.getArg! 3
 
-/-- The runtime factory of the entry: the hypothesis `F` that `hoare_contract` introduces. -/
+/-! ## The hypotheses of the tactics' own
+
+A hypothesis the tactics keep for themselves is found by what it states, never by its name: the
+runtime factory is the variable of type `Core.Expression.Factory`, the fact about it is the
+equation with `p.factoryBeforeProcedure name`, the typed variables are a `typedVars`, and so on.
+Where a goal has several of a kind, as the typed variables of nested loops, the last one is the
+one in use. The names these hypotheses are introduced with carry a macro scope, so that a goal
+shows them as inaccessible; nothing reads them. -/
+
+/-- The last hypothesis of the context whose type satisfies `p`. -/
+def lastHyp? (p : Expr → Bool) : MetaM (Option LocalDecl) := do
+  let mut found := none
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    if p (← instantiateMVars d.type).consumeMData then found := some d
+  return found
+
+/-- The kinds of hypothesis the tactics keep for themselves, each with what its type is. -/
+inductive OwnHyp where
+  /-- The runtime factory `F`. -/
+  | factory
+  /-- `F.factory = p.factoryBeforeProcedure name`. -/
+  | factoryFact
+  /-- The runtime factory is over `Core.Factory`. -/
+  | overCore
+  /-- The axioms declared before the procedure. -/
+  | axioms
+  /-- The store of the entry is well formed. -/
+  | wellFormed
+  /-- The `requires` clauses at the entry. -/
+  | requires
+  /-- The snapshots of the `inout` parameters. -/
+  | oldInout
+  /-- The outputs at the entry. -/
+  | outputs
+  /-- The typed variables of an entry or of a loop invariant. -/
+  | typed
+  /-- The clauses of a loop invariant. -/
+  | invariants
+  /-- The precondition of the entry, `entryPre p name proc F ρ`. -/
+  | entry
+
+/-- Whether a type is that of the hypothesis `kind`. -/
+def OwnHyp.is (kind : OwnHyp) (ty : Expr) : Bool :=
+  match kind with
+  | .factory => ty.isAppOf ``Imperative.PureExpr.Factory || ty.isAppOf ``Lambda.ModeledFactory
+  | .factoryFact =>
+    match ty.eq? with
+    | some (_, _, rhs) => rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 2
+    | none => false
+  | .overCore => ty.isAppOf ``Strata.Hoare.Eval.OverCore
+  | .axioms => ty.isAppOf ``Core.Specification.AxiomsBeforeProcedureDecl
+  | .wellFormed => ty.isAppOf ``Imperative.WellFormedStore
+  | .requires => ty.isAppOf ``Core.Logic.Hoare.Procedure.preAsPredicate
+  | .oldInout => ty.isAppOf ``Core.Logic.Hoare.Procedure.oldInoutAsPredicate
+  | .outputs => ty.isAppOf ``Core.Logic.Hoare.Procedure.outputAsPredicate
+  | .typed => ty.isAppOf ``Strata.Hoare.typedVars
+  | .invariants => ty.isForall && (ty.find? (·.isAppOf ``Strata.Hoare.ClauseHolds)).isSome
+  | .entry => ty.isAppOf ``Strata.Hoare.entryPre
+
+/-- What a hypothesis of the tactics' own is called in an error. -/
+def OwnHyp.describe : OwnHyp → String
+  | .factory => "the runtime factory"
+  | .factoryFact => "the fact about the runtime factory"
+  | .overCore => "the fact that the runtime factory is over Core's"
+  | .axioms => "the axioms of the entry"
+  | .wellFormed => "the well-formedness of the entry store"
+  | .requires => "the `requires` clauses of the entry"
+  | .oldInout => "the snapshots of the `inout` parameters"
+  | .outputs => "the outputs at the entry"
+  | .typed => "the typed variables"
+  | .invariants => "the clauses of the invariant"
+  | .entry => "the precondition of the entry"
+
+/-- The hypothesis `kind` of the main goal, if there is one. -/
+def OwnHyp.find? (kind : OwnHyp) : TacticM (Option LocalDecl) :=
+  withMainContext (lastHyp? kind.is)
+
+/-- The hypothesis `kind` of the main goal. -/
+def OwnHyp.find (kind : OwnHyp) : TacticM LocalDecl := do
+  let some d ← kind.find?
+    | throwError "hoare: {kind.describe} is not in the context; open the contract with \
+        `hoare_contract` and the condition with `hoare_vcs`"
+  return d
+
+/-- An identifier for the hypothesis `kind` that no other hypothesis has, for a tactic script to
+refer to it by: the hypothesis is renamed, and stays inaccessible. -/
+def OwnHyp.ident (kind : OwnHyp) : TacticM Ident := do
+  let d ← kind.find
+  let name ← mkFreshUserName d.userName.eraseMacroScopes
+  replaceMainGoal [← (← getMainGoal).rename d.fvarId name]
+  return mkIdent name
+
+/-- The type of the hypothesis `kind`. -/
+def OwnHyp.type (kind : OwnHyp) : TacticM Expr := do
+  return (← instantiateMVars (← kind.find).type).consumeMData
+
+/-- The runtime factory of the entry: the variable `hoare_contract` introduces. -/
 def runtimeFactory : TacticM Expr := do
-  let some decl := (← getLCtx).findFromUserName? `F
-    | throwError "hoare: no runtime factory `F` in the context; open the contract with \
-        `hoare_contract`"
-  return decl.toExpr
+  return (← OwnHyp.factory.find).toExpr
+
+/-! ## The variables in scope
+
+The invariant of a loop binds every variable the loop writes to a value of its type. A variable
+an expression of the loop mentions carries its type there. For one the loop writes and no
+expression of it mentions, the type is that of the variable's declaration, and which declaration
+that is depends on where the loop stands: a name may be declared once per scope. So the walk
+over the body (`hoare_wp`) carries the variables in scope with their types. -/
+
+/-- The variables in scope with their types, the innermost declaration first. -/
+abbrev TypeEnv := List (String × Expr)
+
+/-- The monomorphic type a declaration `var x : ty` gives `x`. -/
+def declaredType? (ty : Expr) : MetaM (Option Expr) := do
+  match (← whnf ty).getAppFnArgs with
+  | (``Lambda.LTy.forAll, #[_, mono]) => return some mono
+  | _ => return none
+
+/-- The parameters of a procedure with their types: the scope its body starts in. -/
+def paramTypes (proc : Expr) : TacticM TypeEnv := do
+  let procStx ← Term.exprToSyntax proc
+  let ins ← listElems (← Term.elabTerm (← `(($procStx).header.inputs.toList)) none)
+  let outs ← listElems (← Term.elabTerm (← `(($procStx).header.outputs.toList)) none)
+  (ins ++ outs).mapM fun e => do
+    let (x, ty) ← pairElems e
+    return (← identName x, ty)
 
 /-! ## Loops
 
 `while_wp_frame` takes the invariant as a predicate and the body's write set. `hoare_loop` reads
 both off the loop statement in the goal: the invariant is `loopInv`, the program's `invariant`
-clauses together with a typed binding for every variable the body writes and the loop mentions
-without declaring; the write set is what the body assigns, havocs or declares at any depth. A
+clauses together with a typed binding for every variable the body writes and the loop does not
+declare; the write set is what the body assigns, havocs or declares at any depth. A
 variable outside the write set keeps its entry value through the loop, so the obligations after
 and inside the loop know everything the entry knew about it. -/
 
@@ -149,35 +276,50 @@ def writtenNames (body : Expr) : TacticM (List Expr) := do
   return out
 
 /-- The typed variables of a loop statement, as the list `loopInv` takes: the variables among
-`written` that the loop mentions and does not declare, each once, in order of first
-occurrence. A variable the body does not write needs no binding: the frame keeps
-its entry value. -/
-def loopGamma (loop : Expr) (written : List String) : TacticM Expr := do
+`written` that the loop does not declare, each once. The ones an expression of the loop mentions
+come first, in order of first occurrence, at the type the expression gives them. A variable the
+loop writes and no expression of it mentions, one it only assigns or receives from a call,
+follows at the type of its declaration in scope (`env`). A variable the body does not write
+needs no binding: the frame keeps its entry value. -/
+def loopGamma (env : TypeEnv) (loop : Expr) (written : List Expr) : TacticM Expr := do
+  let writtenNames ← written.mapM fun x => (identName x : MetaM String)
   let (vars, decls) ← stmtsVars (← mkListLit (← inferType loop) [loop])
   let identTy ← Term.elabType (← `(Core.Expression.Ident))
   let monoTy := mkConst ``Lambda.LMonoTy
+  let mentioned ← vars.mapM fun (x, ty) => do
+    return (x, (← identName x : String), some ty)
+  let assigned ← written.mapM fun x => do
+    return (x, (← identName x : String), (none : Option Expr))
   let mut seen : List String := []
   let mut elems : List Expr := []
-  for (x, ty) in vars do
-    let name ← identName x
-    if seen.contains name || decls.contains name || !written.contains name then continue
+  for (x, name, annotation) in mentioned ++ assigned do
+    if seen.contains name || decls.contains name || !writtenNames.contains name then continue
     seen := seen ++ [name]
+    let ty ← match annotation, env.lookup name with
+      | some ty, _ => pure ty
+      | none, some ty => pure ty
+      | none, none => throwError "hoare: the loop writes `{name}`, and no declaration of \
+          `{name}` is in scope"
     elems := elems ++ [mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero]) identTy monoTy x ty]
   mkListLit (mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) identTy monoTy) elems
 
+/-- The single statement of a goal `Triple π params Pre [s] Post`, reduced. -/
+def singleStmt : TacticM Expr := do
+  let [s] ← listElems (← tripleStmts) | throwError "hoare: not a single statement"
+  whnf s
+
 /-- Apply `while_wp_frame` to a goal `Triple π params Pre [while …] Post`, with the invariant
-`loopInv F Γ inv`, the declared names and the write set read off the statement. The body's
-triple is left for the driver, under its entry store `σ₀`. -/
-elab "hoare_loop" : tactic => withMainContext do
-  let ss ← tripleStmts
-  let [s] ← listElems ss | throwError "hoare: not a single statement"
-  let s ← whnf s
+`loopInv F Γ inv`, the declared names and the write set read off the statement, and the types
+of the variables in scope `env`. The body's triple is left for the driver, under its entry store
+`σ₀`. -/
+def loopRule (env : TypeEnv) : TacticM Unit := withMainContext do
+  let s ← singleStmt
   let (``Imperative.Stmt.loop, #[_, _, g, _, invs, body, _]) := s.getAppFnArgs
     | throwError "hoare: not a loop"
   let nondet := (← whnf g).isAppOf ``Imperative.ExprOrNondet.nondet
   let D ← declaredNames body
   let M ← writtenNames body
-  let Γ ← loopGamma s (← M.mapM fun x => (identName x : MetaM String))
+  let Γ ← loopGamma env s M
   let I ← mkAppM ``Strata.Hoare.loopInv #[← runtimeFactory, Γ, invs]
   let IStx ← Term.exprToSyntax I
   let DStx ← identListStx D
@@ -195,10 +337,8 @@ elab "hoare_loop" : tactic => withMainContext do
 
 /-- Apply the block rule to a goal `Triple π params Pre [block …] Post`: `block_wp` when the
 body declares nothing, `block_wp'` with the declared names otherwise. -/
-elab "hoare_block" : tactic => withMainContext do
-  let ss ← tripleStmts
-  let [s] ← listElems ss | throwError "hoare: not a single statement"
-  let s ← whnf s
+def blockRule : TacticM Unit := withMainContext do
+  let s ← singleStmt
   let (``Imperative.Stmt.block, #[_, _, _, body, _]) := s.getAppFnArgs
     | throwError "hoare: not a block"
   match ← declaredNames body with
@@ -213,10 +353,8 @@ elab "hoare_block" : tactic => withMainContext do
 
 /-- Apply the `if` rule to a goal `Triple π params Pre [if …] Post`: `ite_wp` when neither
 branch declares anything, `ite_wp'` with the declared names otherwise. -/
-elab "hoare_ite" : tactic => withMainContext do
-  let ss ← tripleStmts
-  let [s] ← listElems ss | throwError "hoare: not a single statement"
-  let s ← whnf s
+def iteRule : TacticM Unit := withMainContext do
+  let s ← singleStmt
   let (``Imperative.Stmt.ite, #[_, _, c, tss, ess, _]) := s.getAppFnArgs
     | throwError "hoare: not an if"
   if (← whnf c).isAppOf ``Imperative.ExprOrNondet.nondet then
@@ -240,14 +378,20 @@ elab "hoare_ite" : tactic => withMainContext do
       case hDt => rfl
       case hDe => rfl)))
 
+/-- Run `tac`. If it fails, fail with `msg` alone: the condition `tac` was to prove is one of a
+rule, and `msg` says which. -/
+elab "hoare_else " msg:str " => " tac:tacticSeq : tactic => do
+  try Tactic.withoutRecover (evalTactic tac)
+  catch _ => throwError "{msg.getString}"
+
 /-- Apply the call rule to a goal `Triple π params Pre [call …] Post`. The callee is looked up
 in the program, and the call's arguments and the callee's formals are computed here, so that the
 precondition speaks of one value per argument. The callee must have no body and no `inout`
-parameter, and no function may be declared between it and the caller. -/
-elab "hoare_call" : tactic => withMainContext do
-  let ss ← tripleStmts
-  let [s] ← listElems ss | throwError "hoare: not a single statement"
-  let s ← whnf s
+parameter. It may be declared before the caller or after it; no function and no datatype may be
+declared between the two, and no axiom when the callee is the later one. Each of these is a
+condition of the rule, proved once, and the one a call does not meet is the error. -/
+def callRule : TacticM Unit := withMainContext do
+  let s ← singleStmt
   let (``Imperative.Stmt.cmd, #[_, _, c]) := s.getAppFnArgs | throwError "hoare: not a call"
   let c ← whnf c
   let (``Imperative.CmdExt.call, #[_, name, _, args, _]) := c.getAppFnArgs
@@ -255,11 +399,12 @@ elab "hoare_call" : tactic => withMainContext do
   let ty ← instantiateMVars (← getMainTarget)
   let some proc := (← whnf (mkApp (ty.getArg! 0) name)).app2? ``Option.some |>.map (·.2)
     | throwError "hoare: the program has no procedure{indentExpr name}"
+  let header ← mkAppM ``Imperative.Procedure.header #[proc]
+  let factory := ty.getArg! 5
   let lit (e : Expr) : TacticM Term := do
     let elems ← listElems e
     let elemTy := (← whnf (← inferType e)).getArg! 0
     Term.exprToSyntax (← mkListLit elemTy elems)
-  let header ← mkAppM ``Imperative.Procedure.header #[proc]
   let ins ← lit (← mkAppM ``Core.CallArg.getInputExprs #[args])
   let outArgs ← lit (← mkAppM ``Imperative.CallArg.getOutArgs #[args])
   let lhs ← lit (← mkAppM ``Imperative.CallArg.getLhs #[args])
@@ -272,6 +417,13 @@ elab "hoare_call" : tactic => withMainContext do
     apply Strata.Hoare.call_wp_args (proc := $procStx) (ins := $ins) (outArgs := $outArgs)
       (lhs := $lhs) (inF := $inF) (outOnlyF := $outOnlyF) (outF := $outF)
     case hproc => rfl
+    case hbody =>
+      hoare_else "hoare: the callee has a body; only a call of a procedure without a body is \
+        supported" => rfl
+    case hinout =>
+      hoare_else "hoare: the callee has an `inout` parameter; this is not supported yet" =>
+        first | rfl | decide
+    case hinout' => first | rfl | decide
     case hchecksTyped => decide
     case hmono => first | rfl | decide
     case hins => rfl
@@ -280,71 +432,198 @@ elab "hoare_call" : tactic => withMainContext do
     case hinF => rfl
     case hoo => rfl
     case houtF => rfl
-    case hbody =>
-      first
-        | rfl
-        | fail "hoare: the callee has a body; only a call of a procedure without a body is \
-            supported"
-    case hinout =>
-      first
-        | rfl
-        | decide
-        | fail "hoare: the callee has an `inout` parameter; this is not supported yet"
-    case hinout' => first | rfl | decide
     case hfactory =>
-      first
-        | exact Strata.Hoare.factoryBeforeProcedure_eq_of_between (by decide) (by decide)
-        | fail "hoare: a function or a datatype is declared between the callee and the caller")))
+      hoare_else "hoare: a function or a datatype is declared between the callee and the \
+        caller" => (refine Strata.Hoare.factoryBeforeProcedure_eq_of_visible ?_; decide))))
+  -- The axioms the callee sees are asked where the call's condition is opened (`hoare_vcs`).
+  -- That they follow from the caller's is a condition on the program, so it is checked here.
+  if factory.isAppOfArity ``Core.Program.factoryBeforeProcedure 2 then
+    let visible ← mkAppM ``Strata.Hoare.calleeAxiomsVisible
+      #[factory.getArg! 0, factory.getArg! 1, name]
+    unless (← withAtLeastTransparency .default (whnf visible)).isConstOf ``Bool.true do
+      throwError "hoare: the callee is declared after the caller, and an axiom is declared \
+        between the two"
 
-/-! ## The driver -/
+/-! ## The driver
 
-/-- Fail with the statement at the head of a `Triple` goal that no rule applied to, or with the
-statement an `exit` escapes from when others follow it. After the driver has run to a fixpoint,
-such a goal is a statement outside the fragment (`call`, …): say so, instead of leaving a goal the user would read as a failed condition. -/
-elab "hoare_check_supported" : tactic => do
-  for g in ← getGoals do
-    g.withContext do
-      let ty ← instantiateMVars (← g.getType)
-      if ty.isAppOfArity ``Core.Logic.Hoare.Triple 6 then
-        let ss ← whnf (ty.getArg! 3)
-        if ss.isAppOfArity ``List.cons 3 then
-          let s ← whnf (ss.getArg! 1)
-          if s.isAppOf ``Imperative.Stmt.cmd &&
-              (← whnf s.appArg!).isAppOf ``Imperative.CmdExt.call then
-            throwError "hoare: no rule for the call{indentExpr (ss.getArg! 1)}\n\
-              Supported: a call of a procedure without a body and without `inout` parameters, \
-              with no function or datatype declared between it and the caller."
-          throwError "hoare: no rule for the statement{indentExpr (ss.getArg! 1)}\n\
-            Supported: var, :=, havoc, assert, assume, cover, exit, call, if, if *, \{ }, \
-            while, while *."
-      else if let some t := ty.find? (·.isAppOf ``Imperative.Block.exitsCoveredByBlocks) then
-        throwError "hoare: an `exit` leaves a statement that others follow\
-          {indentExpr t.getAppArgs.back!}\n\
-          Supported: an `exit` at the end of the block it leaves."
+`hoare_wp` walks a statement list. For each statement it applies the rule of that statement, the
+one its constructor names, and goes on with the goals the rule leaves. So a rule that does not
+apply fails with its own error, under the statement it was applied to, and a statement without a
+rule is reported as one. The walk carries the variables in scope (`TypeEnv`): a declaration puts
+its variable in scope for the statements that follow it in its block. -/
 
-/-- Apply the `wp`-form rules until only the entry implication and the loop obligations are
-left. A block, a branch or a loop body that declares variables gets the projected form of its
-rule, so no `PostWF` side condition is left behind. -/
-syntax "hoare_wp" : tactic
-macro_rules
-  | `(tactic| hoare_wp) => `(tactic| repeat' first
-      | apply Strata.Hoare.nil_wp
-      | apply Strata.Hoare.set_wp
-      | apply Strata.Hoare.havoc_wp
-      | apply Strata.Hoare.init_wp
-      | apply Strata.Hoare.init_nondet_wp
-      | apply Strata.Hoare.assert_wp
-      | apply Strata.Hoare.assume_wp
-      | apply Strata.Hoare.cover_wp
-      | apply Strata.Hoare.exit_wp
-      | hoare_ite
-      | hoare_block
-      | hoare_loop
-      | hoare_call
-      | apply Strata.Hoare.seq_cons
-      | intro (σ₀ : Core.CoreStore)
-      | (simp only [Imperative.Block.exitsCoveredByBlocks, Imperative.Stmt.exitsCoveredByBlocks,
-          and_self]; done))
+/-- What a statement is, by its constructor. -/
+inductive StmtKind where
+  | set | havoc | init | initNondet | assert | assume | cover | call | block | ite | loop | exit
+  | other
+  deriving DecidableEq
+
+/-- The kind of a statement, and for a declaration its variable with its type. -/
+def stmtKind (s : Expr) : MetaM (StmtKind × Option (String × Expr)) := do
+  let s ← whnf s
+  match s.getAppFnArgs with
+  | (``Imperative.Stmt.cmd, #[_, _, c]) =>
+    let c ← whnf c
+    match c.getAppFnArgs with
+    | (``Imperative.CmdExt.cmd, #[_, c]) =>
+      let c ← whnf c
+      match c.getAppFnArgs with
+      | (``Imperative.Cmd.set, #[_, _, e, _]) =>
+        return (if (← detExpr? e).isSome then .set else .havoc, none)
+      | (``Imperative.Cmd.init, #[_, x, ty, e, _]) =>
+        let decl ← (← declaredType? ty).mapM fun mono => do return (← identName x, mono)
+        return (if (← detExpr? e).isSome then .init else .initNondet, decl)
+      | (``Imperative.Cmd.assert, _) => return (.assert, none)
+      | (``Imperative.Cmd.assume, _) => return (.assume, none)
+      | (``Imperative.Cmd.cover, _) => return (.cover, none)
+      | _ => return (.other, none)
+    | (``Imperative.CmdExt.call, _) => return (.call, none)
+    | _ => return (.other, none)
+  | (``Imperative.Stmt.block, _) => return (.block, none)
+  | (``Imperative.Stmt.ite, _) => return (.ite, none)
+  | (``Imperative.Stmt.loop, _) => return (.loop, none)
+  | (``Imperative.Stmt.exit, _) => return (.exit, none)
+  | _ => return (.other, none)
+
+/-- Run `rule` on the goal `g` alone and return the goals it leaves. The rule runs without
+error recovery: a condition of the rule that fails is the rule's failure, here, and is not
+logged and admitted. -/
+def onGoal (g : MVarId) (rule : TacticM Unit) : TacticM (List MVarId) := do
+  setGoals [g]
+  Tactic.withoutRecover rule
+  getUnsolvedGoals
+
+/-- Whether a goal is a triple. -/
+def isTriple (g : MVarId) : MetaM Bool := do
+  return (← instantiateMVars (← g.getType)).consumeMData.isAppOfArity ``Core.Logic.Hoare.Triple 6
+
+mutual
+
+/-- Walk each goal in turn, with the variables in scope `env`. -/
+partial def walkGoals (env : TypeEnv) (gs : List MVarId) : TacticM (List MVarId) := do
+  let mut out := []
+  for g in gs do
+    out := out ++ (← walkGoal env g)
+  return out
+
+/-- Walk one goal a rule has left: a triple is walked on; a triple under a binder for the entry
+store of a loop body is entered; the condition that no `exit` leaves a statement is decided; any
+other goal is a verification condition, and is left. -/
+partial def walkGoal (env : TypeEnv) (g : MVarId) : TacticM (List MVarId) := g.withContext do
+  if ← g.isAssigned then return []
+  let ty := (← instantiateMVars (← g.getType)).consumeMData
+  if ty.isAppOfArity ``Core.Logic.Hoare.Triple 6 then
+    walkTriple env g ty
+  else if ty.isForall && ty.bindingDomain!.isConstOf ``Core.CoreStore then
+    walkGoals env (← onGoal g (do evalTactic (← `(tactic| intro (σ₀ : Core.CoreStore)))))
+  else if ty.isAppOf ``Imperative.Block.exitsCoveredByBlocks then
+    try
+      onGoal g (do evalTactic (← `(tactic|
+        (refine Imperative.Block.exitsCoveredByBlocks_of_check ?_; decide))))
+    catch _ =>
+      throwError "hoare: an `exit` leaves{indentExpr ty.getAppArgs.back!}\n\
+        Supported: an `exit` that leaves no loop body and no statement that others follow."
+  else
+    return [g]
+
+/-- Walk a goal `Triple π params Pre ss Post`: the rule of the first statement of `ss`. -/
+partial def walkTriple (env : TypeEnv) (g : MVarId) (ty : Expr) : TacticM (List MVarId) := do
+  let ss ← whnf (ty.getArg! 3)
+  let (``List.cons, #[_, s, rest]) := ss.getAppFnArgs
+    | return ← walkGoals env (← onGoal g (do evalTactic (← `(tactic| apply Strata.Hoare.nil_wp))))
+  let (kind, decl) ← stmtKind s
+  -- an `exit` ends the list where it stands
+  if kind == .exit then
+    return ← walkGoals env (← onGoal g (do evalTactic (← `(tactic| apply Strata.Hoare.exit_wp))))
+  -- two statements or more: the first, then the others with what the first declares in scope
+  unless (← whnf rest).isAppOf ``List.nil do
+    let gs ← onGoal g (do evalTactic (← `(tactic| apply Strata.Hoare.seq_cons)))
+    let mut out := []
+    let mut first := true
+    for g' in gs do
+      if ← isTriple g' then
+        if first then
+          first := false
+          out := out ++ (← walkGoal env g')
+        else
+          out := out ++ (← walkGoal (decl.toList ++ env) g')
+      else
+        out := out ++ (← walkGoal env g')
+    return out
+  -- one statement: its rule
+  let rule : TacticM Unit ← match kind with
+    | .set => pure (do evalTactic (← `(tactic| apply Strata.Hoare.set_wp)))
+    | .havoc => pure (do evalTactic (← `(tactic| apply Strata.Hoare.havoc_wp)))
+    | .init => pure (do evalTactic (← `(tactic| apply Strata.Hoare.init_wp)))
+    | .initNondet => pure (do evalTactic (← `(tactic| apply Strata.Hoare.init_nondet_wp)))
+    | .assert => pure (do evalTactic (← `(tactic| apply Strata.Hoare.assert_wp)))
+    | .assume => pure (do evalTactic (← `(tactic| apply Strata.Hoare.assume_wp)))
+    | .cover => pure (do evalTactic (← `(tactic| apply Strata.Hoare.cover_wp)))
+    | .call => pure callRule
+    | .block => pure blockRule
+    | .ite => pure iteRule
+    | .loop => pure (loopRule env)
+    | _ =>
+      throwError "hoare: no rule for the statement{indentExpr s}\n\
+        Supported: var, :=, havoc, assert, assume, cover, exit, call, if, if *, \{ }, \
+        while, while *."
+  let what := match kind with
+    | .call => "call"
+    | .loop => "loop"
+    | _ => "statement"
+  let gs ← try onGoal g rule catch e =>
+    throwError "hoare: no rule for the {what}{indentExpr s}\n{e.toMessageData}"
+  walkGoals env gs
+
+end
+
+/-- Apply the `wp`-form rules to every goal that is a triple, until only verification conditions
+are left: the entry implication, which holds the obligations of each loop and each call. A
+block, a branch or a loop body that declares variables gets the projected form of its rule, so
+no `PostWF` side condition is left behind. -/
+elab "hoare_wp" : tactic => do
+  setGoals (← walkGoals [] (← getUnsolvedGoals))
+
+/-- The rule of a loop, on a goal `Triple π params Pre [while …] Post`. -/
+elab "hoare_loop" : tactic => loopRule []
+/-- The rule of a block, on a goal `Triple π params Pre [block …] Post`. -/
+elab "hoare_block" : tactic => blockRule
+/-- The rule of a branch, on a goal `Triple π params Pre [if …] Post`. -/
+elab "hoare_ite" : tactic => iteRule
+/-- The rule of a call, on a goal `Triple π params Pre [call …] Post`. -/
+elab "hoare_call" : tactic => callRule
+
+/-- Open a `Procedure.contractTriple p params procName` goal and walk the body (`hoare_wp`),
+with the procedure's parameters in scope. What is left is one goal: the implication from the
+entry to the precondition the rules synthesize. The contract of a procedure without a body is
+trusted, and its goal is closed. A procedure the program does not declare, and one with type
+parameters, are refused. -/
+elab "hoare_contract" : tactic => withMainContext do
+  let ty := (← instantiateMVars (← getMainTarget)).consumeMData
+  unless ty.isAppOfArity ``Core.Logic.Hoare.Procedure.contractTriple 3 do
+    throwError "hoare: not the contract triple of a procedure{indentExpr ty}"
+  let found ← whnf (← mkAppM ``Core.Program.findProcByString? #[ty.getArg! 0, ty.getArg! 2])
+  let some (_, proc) := found.app2? ``Option.some
+    | throwError "hoare: the program has no procedure{indentExpr (ty.getArg! 2)}"
+  let procStx ← Term.exprToSyntax proc
+  let typeArgs ← listElems (← Term.elabTerm (← `(($procStx).header.typeArgs)) none)
+  unless typeArgs.isEmpty do
+    throwError "hoare: the procedure has type parameters; this is not supported yet"
+  let body ← whnf (← mkAppM ``Imperative.Procedure.body #[proc])
+  if body.isAppOf ``Imperative.Body.abstract then
+    evalTactic (← `(tactic|
+      exact Strata.Hoare.contractTriple_abstract _ _ _ _ (by rfl) (by rfl) (by decide)
+        (by first | rfl | decide)))
+    return
+  unless body.isAppOf ``Imperative.Body.structured do
+    throwError "hoare: the body of the procedure is not a statement list; this is not \
+      supported"
+  let F := own `F
+  evalTactic (← `(tactic| (
+    refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide)
+      (fun $F:ident => ?_)
+    apply Strata.Hoare.vc_entry)))
+  setGoals (← walkGoals (← paramTypes proc) (← getUnsolvedGoals))
 
 /-! ## Lifting -/
 
@@ -618,7 +897,7 @@ elab "hoare_read_hyp " h:ident : tactic => withMainContext do
       -- The lemma is chosen here: telling `ttVal F` from `ffVal F` by unification is slow.
       let isFalse := (← instantiateMVars decl.type).consumeMData.find?
         (·.isAppOf ``Imperative.HasBool.ffVal) |>.isSome
-      let lemma := mkIdent (if isFalse then ``Strata.Hoare.Denote.eval_ff_eq_denote
+      let lemma := mkCIdent (if isFalse then ``Strata.Hoare.Denote.eval_ff_eq_denote
         else ``Strata.Hoare.Denote.eval_tt_eq_denote)
       evalTactic (← `(tactic| (
         replace $h:ident := Eq.mp ($lemma (by hoare_bound)
@@ -653,7 +932,7 @@ def bindTyped (h : Ident) (elems : List Expr) : TacticM Unit := do
     let (x, ty) ← withMainContext (pairElems e)
     let name ← identName x
     let xId := mkIdent (Name.mkSimple name)
-    let hId := mkIdent (Name.mkSimple ("h" ++ name))
+    let hId := storeFact name
     let last := i + 1 == n
     let cur ← if last then `($h:ident) else `(($h:ident).1)
     if ← isIntTy ty then
@@ -670,31 +949,39 @@ facts `h<name>`: the inputs of the procedure at the entry, the variables of a lo
 loop obligation. Works on `hΓ : typedVars Γ ρ`; a store `ρ` projects with `dropVars` is read
 through the projection, so that the facts are about the store itself. -/
 elab "hoare_typed" : tactic => withMainContext do
-  let hΓ := mkIdent `hΓ
-  let elems ← listElems (← argOf `hΓ 0)
+  let elems ← listElems ((← OwnHyp.typed.type).getArg! 0)
+  let hΓ ← OwnHyp.typed.ident
   evalTactic (← `(tactic| simp only [Strata.Hoare.typedVars, ListMap.toList,
     Strata.Hoare.forall_mem_cons_pair, Strata.Hoare.forall_mem_nil_pair, and_true] at $hΓ:ident))
   evalTactic (← `(tactic| try simp (disch := decide) only [Strata.Hoare.Eval.dropVars_of_not_mem]
     at $hΓ:ident))
   bindTyped hΓ elems
 
+/-- A note that `v` is the value an output holds at the entry of the procedure. The program has
+no name for that value, and a goal that does not mention it is shown without it (`hoare_clear`).
+The note is how the value is recognized: by what it is, not by what it is called. It states
+nothing. -/
+def EntryValue {α : Sort u} (_ : α) : Prop := True
+
 /-- Introduce the value each `out` parameter `x` holds at the entry as `x_entry`, typed like an
-input, with the store fact `hx`. Works on `hout : outputAsPredicate proc ρ`, with `hwf` in
-context; an `inout` parameter is among the inputs and is skipped. -/
+input, with the store fact `hx` and the note `EntryValue x_entry`. Works on
+`hout : outputAsPredicate proc ρ`, with `hwf` in context; an `inout` parameter is among the
+inputs and is skipped. -/
 elab "hoare_typed_outputs" : tactic => withMainContext do
-  let hout := mkIdent `hout
-  let hwf := mkIdent `hwf
-  let proc ← argOf `hout 0
-  let procStx ← Term.exprToSyntax proc
+  let proc := (← OwnHyp.outputs.type).getArg! 0
+  let hout ← OwnHyp.outputs.ident
+  let hwf ← OwnHyp.wellFormed.ident
+  let procStx ← withMainContext (Term.exprToSyntax proc)
   let ins ← listElems (← Term.elabTerm (← `(($procStx).header.inputs.toList)) none)
   let inNames ← ins.mapM fun e => do identName (← pairElems e).1
   let outs ← listElems (← Term.elabTerm (← `(($procStx).header.outputs.toList)) none)
+  let naming ← Naming.of (← getMainGoal)
   for e in outs, i in List.range outs.length do
     let (x, ty) ← withMainContext (pairElems e)
     let name ← identName x
     if inNames.contains name then continue
-    let xId := mkIdent (Name.mkSimple (name ++ "_entry"))
-    let hId := mkIdent (Name.mkSimple ("h" ++ name))
+    let xId := mkIdent (naming.fresh (← currentLCtx) (name ++ "_entry"))
+    let hId := storeFact name
     let mem ← memProof i
     let cur ← `(Strata.Hoare.output_typed $hwf:ident $hout:ident $mem)
     if ← isIntTy ty then
@@ -704,6 +991,8 @@ elab "hoare_typed_outputs" : tactic => withMainContext do
     else
       evalTactic (← `(tactic| obtain ⟨$xId:ident, $hId:ident⟩ := Strata.Hoare.typed_sort_of $cur))
     evalTactic (← `(tactic| try dsimp only at $hId:ident))
+    evalTactic (← `(tactic|
+      have $(own `hentry):ident : Strata.Hoare.EntryValue $xId:ident := True.intro))
   evalTactic (← `(tactic| try clear $hout:ident))
 
 /-- Introduce the entry snapshot of each `inout` parameter `x`: the store fact `hold_x` that the
@@ -711,35 +1000,41 @@ variable `old x`, which a contract's `old(x)` reads, holds the parameter's entry
 `hold : oldInoutAsPredicate proc ρ` with the store facts of the inputs in context and the store
 named `σ₀`. -/
 elab "hoare_old" : tactic => withMainContext do
-  let hold := mkIdent `hold
-  let σ₀ := mkIdent `σ₀
-  let proc ← argOf `hold 0
-  let procStx ← Term.exprToSyntax proc
-  let inouts ← Term.elabTerm (← `(ListMap.keys ($procStx).header.getInoutParams)) none
+  let ty ← OwnHyp.oldInout.type
+  let proc := ty.getArg! 0
+  -- the store of the entry: the store of the environment the snapshots are about
+  let σ₀ ← whnf (← mkAppM ``Imperative.Env.store #[ty.getArg! 1])
+  let hold ← OwnHyp.oldInout.ident
+  let procStx ← withMainContext (Term.exprToSyntax proc)
+  let inouts ← withMainContext (Term.elabTerm (← `(ListMap.keys ($procStx).header.getInoutParams)) none)
   let elems ← listElems inouts
   for e in elems, i in List.range elems.length do
     let name ← identName e
-    let hId := mkIdent (Name.mkSimple ("hold_" ++ name))
-    let hx := mkIdent (Name.mkSimple ("h" ++ name))
+    let hId := oldFact name
     let mem ← memProof i
     let oldLit := Syntax.mkStrLit (Core.CoreIdent.oldStr ++ name)
-    evalTactic (← `(tactic| have $hId:ident : $σ₀:ident (⟨$oldLit, ()⟩ : Core.Expression.Ident) = some _ :=
-      ($hold:ident _ $mem).trans $hx:ident))
+    -- the slot of the parameter at the entry, as the context states it
+    let (σStx, slot) ← withMainContext do
+      let (slot, _) ← readSlot σ₀ e
+      return (← Term.exprToSyntax σ₀, ← Term.exprToSyntax slot)
+    evalTactic (← `(tactic| have $hId:ident : $σStx (⟨$oldLit, ()⟩ : Core.Expression.Ident) = some _ :=
+      ($hold:ident _ $mem).trans $slot))
   evalTactic (← `(tactic| try clear $hold:ident))
 
 /-- Lift each `requires` clause into a hypothesis `h<label>` over Lean values. Works on
 `hreq : preAsPredicate factory proc ρ`, with the fact `hfac` about the runtime factory and
 the store facts of the inputs in context. -/
 elab "hoare_requires" : tactic => withMainContext do
-  let hreq := mkIdent `hreq
-  let hfac := mkIdent `hfac
-  let proc ← argOf `hreq 1
-  let procStx ← Term.exprToSyntax proc
+  let proc := (← OwnHyp.requires.type).getArg! 1
+  let hreq ← OwnHyp.requires.ident
+  let hfac ← OwnHyp.factoryFact.ident
+  let procStx ← withMainContext (Term.exprToSyntax proc)
   let pres ← Term.elabTerm (← `(($procStx).spec.preconditions.toList)) none
   let elems ← listElems pres
+  let naming ← Naming.of (← getMainGoal)
   for e in elems, i in List.range elems.length do
     let (label, _) ← withMainContext (pairElems e)
-    let hId := mkIdent (Name.mkSimple ("h" ++ clauseName (← strLit label)))
+    let hId := mkIdent (naming.clause (← currentLCtx) (← strLit label))
     let mem ← memProof i
     evalTactic (← `(tactic| have $hId:ident :=
       Strata.Hoare.requires_eval $hreq:ident $hfac:ident $mem))
@@ -751,20 +1046,20 @@ elab "hoare_requires" : tactic => withMainContext do
 `hinvs : ∀ lc ∈ inv, ClauseHolds F.factory (condArg ρ lc.1 lc.2 #[])`, with the store facts of
 the typed variables in context. -/
 elab "hoare_invariants" : tactic => withMainContext do
-  let hinvs := mkIdent `hinvs
-  let some decl := (← getLCtx).findFromUserName? `hinvs
-    | throwError "hoare: no hypothesis `hinvs`"
-  let ty ← instantiateMVars decl.type
+  let ty ← OwnHyp.invariants.type
+  let hinvs ← OwnHyp.invariants.ident
   let .forallE _ _ (.forallE _ memTy _ _) _ := ty
     | throwError "hoare: unexpected shape of `hinvs`{indentExpr ty}"
   let some inv ← memTy.getAppArgs.findM? (fun a => do pure ((← inferType a).isAppOf ``List))
     | throwError "hoare: unexpected shape of `hinvs`{indentExpr ty}"
   let elems ← listElems inv
+  let naming ← Naming.of (← getMainGoal)
   for e in elems, i in List.range elems.length do
     let (label, _) ← withMainContext (pairElems e)
     let label ← strLit label
-    let hId := mkIdent (Name.mkSimple
-      (if label.isEmpty then s!"hinv_{i + 1}" else "h" ++ clauseName label))
+    let lctx ← currentLCtx
+    let hId := mkIdent
+      (if label.isEmpty then naming.fresh lctx s!"hinv_{i + 1}" else naming.clause lctx label)
     let mem ← memProof i
     evalTactic (← `(tactic| have $hId:ident :=
       Strata.Hoare.clause_eval ($hinvs:ident _ $mem) rfl))
@@ -772,10 +1067,43 @@ elab "hoare_invariants" : tactic => withMainContext do
     evalTactic (← `(tactic| try hoare_read_hyp $hId:ident))
   evalTactic (← `(tactic| try clear $hinvs:ident))
 
+/-- Whether a type is one of the semantics: a value, a store or an environment of a run. -/
+def isSemanticTy (ty : Expr) : MetaM Bool := do
+  let heads := [``Imperative.PureExpr.Val, ``Lambda.SemValue, ``Imperative.HasVal.value,
+    ``Core.CoreStore, ``Imperative.SemanticStore, ``Imperative.Env]
+  -- as written, or after the abbreviations are unfolded: a store is a function
+  let ty ← instantiateMVars ty
+  return heads.any ty.isAppOf || heads.any (← whnfR ty).isAppOf
+
+/-- Substitute what the evaluation of the run has found: every equation `v = e` in which `v` is a
+variable of the semantics, the value a statement computed or the store it left. An equation
+between values of the program is not one of these: a clause `x == e` that was read is a fact
+about the program, and stays a hypothesis under its name. Fails if there is none. -/
+elab "hoare_subst" : tactic => do
+  let mut progress := false
+  repeat
+    let g ← getMainGoal
+    let found ← g.withContext do
+      for d in ← getLCtx do
+        if d.isImplementationDetail then continue
+        let ty := (← instantiateMVars d.type).consumeMData
+        let some (_, lhs, rhs) := ty.eq? | continue
+        for (x, e) in [(lhs, rhs), (rhs, lhs)] do
+          if x.isFVar && !e.containsFVar x.fvarId! && (← isSemanticTy (← inferType x)) then
+            return some d.fvarId
+      return none
+    let some h := found | break
+    let hStx ← g.withContext (Term.exprToSyntax (mkFVar h))
+    try
+      Tactic.withoutRecover (evalTactic (← `(tactic| subst $hStx:term)))
+      progress := true
+    catch _ => break
+  unless progress do throwError "hoare: no value of the run to substitute"
+
 /-- Lift every `assume` the run passed: a hypothesis `∃ world, holds world (condArg ρ label e md)`
 becomes `h<label>` over Lean values. An `assume` without a label is `hassume_1`, `hassume_2`, …
-in order. Works once the stores the conditions capture are known, so after the run is
-evaluated. -/
+in order. A condition whose variables the run has not evaluated yet stays as its evaluation, and
+is read with the run (`hoare_eval`, `hoare_read_conditions`). -/
 elab "hoare_assume" : tactic => do
   let g ← getMainGoal
   let hs ← g.withContext do
@@ -788,22 +1116,24 @@ elab "hoare_assume" : tactic => do
         | continue
       hs := hs ++ [(d.fvarId, firstStrLit? (arg.getArg! 1))]
     return hs
+  let naming ← Naming.of g
   let mut k := 0
   for (fv, label) in hs do
+    let lctx ← currentLCtx
     let name ← match label with
       | some l =>
         if l.isEmpty then
           k := k + 1
-          pure s!"hassume_{k}"
+          pure (naming.fresh lctx s!"hassume_{k}")
         else
-          pure ("h" ++ clauseName l)
+          pure (naming.clause lctx l)
       | none =>
         k := k + 1
-        pure s!"hassume_{k}"
+        pure (naming.fresh lctx s!"hassume_{k}")
     let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
-    let hId := mkIdent (Name.mkSimple name)
-    let hw := mkIdent `hw
-    let world := mkIdent `world
+    let hId := mkIdent name
+    let hw := own `hw
+    let world := own `world
     -- Without recovery: if the runtime factory is not known to be over the ambient one, the
     -- hypothesis is left as it is.
     Tactic.tryCatch
@@ -849,16 +1179,15 @@ elab "hoare_nondet_values" : tactic => do
       if ty.isAppOf ``Imperative.HasVal.valueOfStoredTy || ty.isAppOf ``Imperative.HasVal.valueOfTy then
         hs := hs ++ [d.fvarId]
     return hs
+  let naming ← Naming.of g
   let mut progress := false
   for fv in hs do
     let (hStx, name) ← withMainContext do
       let ty := (← instantiateMVars (← fv.getDecl).type).consumeMData
-      let mut name := (← nondetVarName ty).getD "v"
-      while ((← getLCtx).findFromUserName? (Name.mkSimple name)).isSome do
-        name := name ++ "'"
+      let name := naming.value (← getLCtx) ((← nondetVarName ty).getD "v")
       return (← Term.exprToSyntax (mkFVar fv), name)
-    let xId := mkIdent (Name.mkSimple name)
-    let hv := mkIdent `hv
+    let xId := mkIdent name
+    let hv := own `hv
     -- Without recovery: a side condition that fails must fail the alternative, not be admitted.
     let read ← Tactic.tryCatch
       (Tactic.withoutRecover do
@@ -913,18 +1242,20 @@ read as a proposition over Lean values. Works on
 `hax : AxiomsBeforeProcedureDecl procName p ρ`; an axiom the lifting cannot read is left as its
 evaluation. -/
 elab "hoare_axioms" : tactic => withMainContext do
-  let hax := mkIdent `hax
-  let some decl := (← getLCtx).findFromUserName? `hax | return
-  let ty := (← instantiateMVars decl.type).consumeMData
+  let some _ ← OwnHyp.axioms.find? | return
+  let ty ← OwnHyp.axioms.type
   unless ty.isAppOfArity ``Core.Specification.AxiomsBeforeProcedureDecl 3 do return
+  let hax ← OwnHyp.axioms.ident
   let decls ← listElems (← mkAppM ``Core.Program.declsBeforeProcedure
     #[ty.getArg! 1, ty.getArg! 0])
+  let naming ← Naming.of (← getMainGoal)
   for d in decls, i in List.range decls.length do
     let d ← whnf d
     let (``Core.Decl.ax, #[a, _]) := d.getAppFnArgs | continue
     let a ← whnf a
     let (``Core.Axiom.mk, #[name, _]) := a.getAppFnArgs | continue
-    let hId := mkIdent (Name.mkSimple (clauseName (← strLit name)))
+    let hId := mkIdent
+      (naming.fresh (← currentLCtx) (clauseName naming.written (← strLit name)))
     let mem ← memProof i
     evalTactic (← `(tactic| (
       have $hId:ident := Core.Specification.AxiomsBeforeProcedureDecl.eval_of_mem $hax:ident $mem
@@ -995,8 +1326,8 @@ the procedure give the name to it. A function with a large body (`maxBodySize`),
 body the lifting does not read, gets no hypothesis. Works on
 `hfac : F.factory = p.factoryBeforeProcedure procName`. -/
 elab "hoare_functions" : tactic => withMainContext do
-  let some decl := (← getLCtx).findFromUserName? `hfac | return
-  let ty := (← instantiateMVars decl.type).consumeMData
+  let some _ ← OwnHyp.factoryFact.find? | return
+  let ty ← OwnHyp.factoryFact.type
   let some (_, _, rhs) := ty.eq? | return
   unless rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 2 do return
   let p := rhs.getArg! 0
@@ -1006,9 +1337,10 @@ elab "hoare_functions" : tactic => withMainContext do
   for d in decls do
     if let some s ← funcShape? d then funcs := funcs ++ [s]
   if funcs.isEmpty then return
-  let hfac := mkIdent `hfac
+  let hfac ← OwnHyp.factoryFact.ident
+  let naming ← Naming.of (← getMainGoal)
   for (f, name, params, out) in funcs do
-    let hId := mkIdent (Name.mkSimple (name.replace "." "_" ++ "_def"))
+    let hId := mkIdent (naming.fresh (← currentLCtx) (name.replace "." "_" ++ "_def"))
     let read ← Tactic.tryCatch
       (Tactic.withoutRecover do withMainContext do
         let F ← Term.exprToSyntax (← runtimeFactory)
@@ -1018,7 +1350,7 @@ elab "hoare_functions" : tactic => withMainContext do
         let isBool ← isBoolTy out
         let isInt ← isIntTy out
         let kind := if isBool then "iff" else if isInt then "int" else "eq"
-        let lemma := mkIdent
+        let lemma := mkCIdent
           (`Strata.Hoare.Denote ++ Name.mkSimple s!"op_{kind}_body{params.length}")
         let outStx ← Term.exprToSyntax out
         let nameStx := Syntax.mkStrLit name
@@ -1072,7 +1404,7 @@ elab "hoare_functions" : tactic => withMainContext do
 /-- Add, for each sequence whose length the goal or a hypothesis mentions, the hypothesis that
 the length is not negative. Uses `hcore`, that the runtime factory is over `Core.Factory`. -/
 elab "hoare_seq_facts" : tactic => withMainContext do
-  let some _ := (← getLCtx).findFromUserName? `hcore | return
+  let some hcore ← OwnHyp.overCore.find? | return
   let collect (e : Expr) (acc : Array Expr) : MetaM (Array Expr) := do
     let (_, acc) ← (e.forEach' fun t => do
       if t.isAppOf ``Lambda.Interp.opInterp then
@@ -1088,17 +1420,19 @@ elab "hoare_seq_facts" : tactic => withMainContext do
     if d.isImplementationDetail then continue
     seqs ← collect (← instantiateMVars d.type) seqs
   let F ← Term.exprToSyntax (← runtimeFactory)
+  let naming ← Naming.of (← getMainGoal)
   for s in seqs do
     let sStx ← withMainContext (Term.exprToSyntax s)
-    let lctx ← getLCtx
+    let lctx ← currentLCtx
     let name := match s with
       | .fvar fv => (lctx.find? fv).map fun (d : LocalDecl) => d.userName.toString
       | _ => none
-    let hId := mkIdent (Name.mkSimple (match name with
+    let hId := mkIdent (naming.fresh lctx (match name with
       | some n => s!"{n}_length"
       | none => "hlength"))
+    let hcoreStx ← withMainContext (Term.exprToSyntax hcore.toExpr)
     evalTactic (← `(tactic| first
-      | have $hId:ident := Strata.Hoare.Denote.seqLength_nonneg (F := $F) $(mkIdent `hcore) $sStx
+      | have $hId:ident := Strata.Hoare.Denote.seqLength_nonneg (F := $F) $hcoreStx $sStx
       | skip))
 
 /-- The value of an assignment or a declaration whose right-hand side evaluation cannot read:
@@ -1121,7 +1455,7 @@ elab "hoare_denote_values" : tactic => do
   let mut progress := false
   for fv in hs do
     let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
-    let hv := mkIdent `hv
+    let hv := own `hv
     let read ← Tactic.tryCatch
       (Tactic.withoutRecover do
         evalTactic (← `(tactic| (
@@ -1140,8 +1474,9 @@ elab "hoare_denote_values" : tactic => do
     if read then progress := true
   unless progress do throwError "hoare: no value to read through a denotation"
 
-/-- Read the conditions evaluation left as they were, `h : eval F σ e = some (ttVal F)`, once
-the values of the run are known: a clause of a callee's contract, an invariant, a guard. -/
+/-- Read the conditions evaluation left as they were, `h : eval F σ e = some (ttVal F)`, as far
+as the values of the run are known: a clause of a callee's contract, an invariant, a guard, an
+`assume`. Fails if it reads none. -/
 elab "hoare_read_conditions" : tactic => do
   let g ← getMainGoal
   let hs ← g.withContext do
@@ -1159,62 +1494,100 @@ elab "hoare_read_conditions" : tactic => do
       hs := hs ++ [d.fvarId]
     return hs
   -- A hypothesis is read under a name of its own, since a later one may shadow its name.
-  let tmp := `hcond_read
+  let tmp := ownName `hcond_read
+  let mut progress := false
   for fv in hs do
     let g ← getMainGoal
     let orig ← g.withContext do pure (← fv.getDecl).userName
     replaceMainGoal [← g.rename fv tmp]
-    evalTactic (← `(tactic| try hoare_read_hyp $(mkIdent tmp):ident))
-    let g ← getMainGoal
-    let cur ← g.withContext do pure ((← getLCtx).findFromUserName? tmp)
-    if let some d := cur then replaceMainGoal [← g.rename d.fvarId orig]
-
-/-- Read the value an `out` argument of a call held before the call: the hypothesis
-`hprev<i> : σ x = some v` that `hoare_open_call` introduces is rewritten with what the run says
-about the slot `x` of `σ`, which gives `v`. Fails if it reads nothing. -/
-elab "hoare_read_prev" : tactic => do
-  let g ← getMainGoal
-  let hs ← g.withContext do
-    let mut hs : List FVarId := []
-    for d in ← getLCtx do
-      if d.isImplementationDetail then continue
-      if d.userName.toString.startsWith "hprev" && !d.userName.toString.startsWith "hprevv" then
-        hs := hs ++ [d.fvarId]
-    return hs
-  let mut progress := false
-  for fv in hs do
-    let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
-    -- another fact about the same slot gives the value directly
-    let other ← withMainContext do
-      let ty := (← instantiateMVars (← fv.getDecl).type).consumeMData
-      let some (_, lhs, _) := ty.eq? | return none
-      for d in ← getLCtx do
-        if d.isImplementationDetail || d.fvarId == fv then continue
-        let dty := (← instantiateMVars d.type).consumeMData
-        if let some (_, lhs', _) := dty.eq? then
-          if lhs' == lhs then return some (← Term.exprToSyntax d.toExpr)
-      return none
-    let hv := mkIdent `hv
     let read ← Tactic.tryCatch
       (Tactic.withoutRecover do
-        match other with
-        | some o =>
-          evalTactic (← `(tactic| (
-            have $hv:ident := Option.some.inj (($hStx).symm.trans $o)
-            try clear $hStx
-            subst $hv:ident)))
-        | none =>
-          evalTactic (← `(tactic| (
-            simp (config := { index := false }) (disch := hoare_disch) only
-              [Strata.Hoare.Eval.UpdateState.at_self, Strata.Hoare.Eval.UpdateState.at_other_val,
-               Strata.Hoare.Eval.InitState.at_self, Strata.Hoare.Eval.InitState.at_other_val,
-               Strata.Hoare.Eval.dropVars_of_not_mem, Strata.Hoare.agreeExcept_read,
-               Option.some.injEq] at $hStx:term
-            try subst_vars)))
+        evalTactic (← `(tactic| hoare_read_hyp $(mkIdent tmp):ident))
         pure true)
       (fun _ => pure false)
     if read then progress := true
-  unless progress do throwError "hoare: no value of an `out` argument to read"
+    let g ← getMainGoal
+    let cur ← g.withContext do pure ((← getLCtx).findFromUserName? tmp)
+    if let some d := cur then replaceMainGoal [← g.rename d.fvarId orig]
+  unless progress do throwError "hoare: no condition to read"
+
+/-- The store facts `σ x = some v` of the main goal in which `v` is a variable. -/
+def namedSlots : TacticM (List FVarId) := withMainContext do
+  let mut hs : List FVarId := []
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).consumeMData
+    let some (_, lhs, rhs) := ty.eq? | continue
+    unless lhs.isApp && rhs.isAppOfArity ``Option.some 2 && (rhs.getArg! 1).isFVar do continue
+    let σ := lhs.appFn!
+    unless σ.isFVar || σ.isAppOfArity ``Imperative.dropVars 4 do continue
+    unless ← isSemanticTy (← inferType σ) do continue
+    hs := hs ++ [d.fvarId]
+  return hs
+
+/-- Read the value the store fact `fv : σ x = some v` names, from what the run says about the
+slot `x` of `σ`: another fact about the slot, or the slot read through the run. -/
+def readNamedSlot (fv : FVarId) : TacticM Bool := do
+  let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
+  -- another fact about the same slot gives the value directly
+  let other ← withMainContext do
+    let ty := (← instantiateMVars (← fv.getDecl).type).consumeMData
+    let some (_, lhs, _) := ty.eq? | return none
+    for d in ← getLCtx do
+      if d.isImplementationDetail || d.fvarId == fv then continue
+      let dty := (← instantiateMVars d.type).consumeMData
+      if let some (_, lhs', _) := dty.eq? then
+        if lhs' == lhs then return some (← Term.exprToSyntax d.toExpr)
+    return none
+  let hv := own `hv
+  Tactic.tryCatch
+    (Tactic.withoutRecover do
+      match other with
+      | some o =>
+        evalTactic (← `(tactic| (
+          have $hv:ident := Option.some.inj (($hStx).symm.trans $o)
+          try clear $hStx
+          subst $hv:ident)))
+      | none =>
+        evalTactic (← `(tactic| (
+          simp (config := { index := false }) (disch := hoare_disch) only
+            [Strata.Hoare.Eval.UpdateState.at_self, Strata.Hoare.Eval.UpdateState.at_other_val,
+             Strata.Hoare.Eval.InitState.at_self, Strata.Hoare.Eval.InitState.at_other_val,
+             Strata.Hoare.Eval.dropVars_of_not_mem, Strata.Hoare.agreeExcept_read,
+             Option.some.injEq] at $hStx:term
+          try hoare_subst)))
+      pure true)
+    (fun _ => pure false)
+
+/-- Read the values the context only names: a store fact `σ x = some v` in which `v` is a
+variable, as `hoare_open_call` introduces for the value an `out` argument held before the call.
+What the run says about the slot `x` of `σ` gives `v`. A fact about a slot the run says nothing
+else of, as the slots of a callee's frame, stays. Fails if it reads nothing. -/
+elab "hoare_read_prev" : tactic => do
+  let mut progress := false
+  repeat
+    -- one at a time: reading a value changes the hypotheses that mention it
+    let mut read := false
+    for fv in ← namedSlots do
+      if ← readNamedSlot fv then
+        read := true
+        break
+    unless read do break
+    progress := true
+  unless progress do throwError "hoare: no named value of a slot to read"
+
+/-- When the condition holds a call, note that the formulas of the program are typed
+(`formulasTypedB p = true`): each call asks for it, for the axioms its callee sees, and it is a
+fact about the program, decided once for the procedure. -/
+elab "hoare_formulas_typed" : tactic => withMainContext do
+  let target ← instantiateMVars (← getMainTarget)
+  unless (target.find? (·.isConstOf ``Strata.Hoare.wpCallArgs)).isSome do return
+  let some hfac ← OwnHyp.factoryFact.find? | return
+  let some (_, _, rhs) := (← instantiateMVars hfac.type).consumeMData.eq? | return
+  let pStx ← Term.exprToSyntax (rhs.getArg! 0)
+  evalTactic (← `(tactic|
+    have $(own `htyped):ident :
+        Core.Specification.Analysis.Program.formulasTypedB $pStx = true := by decide))
 
 /-- Open the hypothesis `hpre` of the entry implication, `entryPre proc F ρ`. The environment `ρ`
 is taken apart and its runtime factory replaced by `F`, so that every evaluation in the goal is
@@ -1222,24 +1595,27 @@ at `F`, which `hcore` says is over `Core.Factory`. The inputs are introduced as 
 then the entry values of the outputs, the snapshots of the `inout` parameters and the `requires`
 clauses, and last the axioms declared before the procedure. -/
 elab "hoare_open_pre" : tactic => withMainContext do
-  let hpre := mkIdent `hpre
-  let some decl := (← getLCtx).findFromUserName? `hpre | throwError "hoare: no hypothesis `hpre`"
-  let ty ← instantiateMVars decl.type
-  unless ty.isAppOf ``Strata.Hoare.entryPre do
-    throwError "hoare: unexpected precondition{indentExpr ty}"
-  let ρ := mkIdent `ρ
-  let σ₀ := mkIdent `σ₀
-  let f := mkIdent `f
-  let hF := mkIdent `hF
-  let hfac := mkIdent `hfac
-  let hcore := mkIdent `hcore
-  let hax := mkIdent `hax
-  let hwf := mkIdent `hwf
-  let hreq := mkIdent `hreq
-  let hold := mkIdent `hold
-  let hin := mkIdent `hin
-  let hout := mkIdent `hout
-  let hΓ := mkIdent `hΓ
+  let ty ← OwnHyp.entry.type
+  -- the environment of the entry: the variable the precondition is about
+  let .fvar ρVar := ty.getAppArgs.back!
+    | throwError "hoare: unexpected precondition{indentExpr ty}"
+  let hpre ← OwnHyp.entry.ident
+  let ρ ← withMainContext do
+    let name ← mkFreshUserName `ρ
+    replaceMainGoal [← (← getMainGoal).rename ρVar name]
+    pure (mkIdent name)
+  let σ₀ := own `σ₀
+  let f := own `f
+  let hF := own `hF
+  let hfac := own `hfac
+  let hcore := own `hcore
+  let hax := own `hax
+  let hwf := own `hwf
+  let hreq := own `hreq
+  let hold := own `hold
+  let hin := own `hin
+  let hout := own `hout
+  let hΓ := own `hΓ
   evalTactic (← `(tactic| (
     obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, $hout:ident⟩, $hax:ident,
       $hwf:ident, $hF:ident⟩ := $hpre:ident
@@ -1261,7 +1637,8 @@ elab "hoare_open_pre" : tactic => withMainContext do
     hoare_old
     hoare_requires
     hoare_axioms
-    hoare_functions)))
+    hoare_functions
+    hoare_formulas_typed)))
 
 /-- Unfold the weakest preconditions of the statements. -/
 syntax "hoare_unfold_wp" : tactic
@@ -1294,16 +1671,16 @@ elab "hoare_open_call" : tactic => withMainContext do
   let nFormals := (← listElems args[7]!).length + (← listElems args[8]!).length
   let outF ← listElems args[9]!
   let QStx ← Term.exprToSyntax args[10]!
-  let Qk := mkIdent `Qk
-  let hQk := mkIdent `hQk
-  let hfac := mkIdent `hfac
-  let hax := mkIdent `hax
-  let σc := mkIdent `σ_call
-  let σE := mkIdent `σ_exit
-  let hpostE := mkIdent `hpost_exit
-  let houtE := mkIdent `hout_exit
-  let hagree := mkIdent `hagree
-  let mk (pre : String) (i : Nat) : Ident := mkIdent (Name.mkSimple s!"{pre}{i}")
+  let Qk := own `Qk
+  let hQk := own `hQk
+  let hfac ← OwnHyp.factoryFact.ident
+  let hax ← OwnHyp.axioms.ident
+  let σc := own `σ_call
+  let σE := own `σ_exit
+  let hpostE := own `hpost_exit
+  let houtE := own `hout_exit
+  let hagree := own `hagree
+  let mk (pre : String) (i : Nat) : Ident := own (Name.mkSimple s!"{pre}{i}")
   evalTactic (← `(tactic| generalize $hQk:ident : $QStx = $Qk:ident))
   evalTactic (← `(tactic| simp only [Strata.Hoare.wpCallArgs, Strata.Hoare.forallEval,
     Strata.Hoare.forallRead, Strata.Hoare.forallUpdates, Strata.Hoare.binds, and_true, and_imp,
@@ -1320,11 +1697,10 @@ elab "hoare_open_call" : tactic => withMainContext do
   evalTactic (← `(tactic| case fac => assumption))
   evalTactic (← `(tactic| case ax =>
     first
-      | (refine Core.Specification.AxiomsBeforeProcedureDecl.callee ?hbefore ?htyped ?hf
-          $hax:ident
+      | (refine Strata.Hoare.axiomsBeforeProcedureDecl_callee ?hvis ?htyped ?hf $hax:ident
          case hf => rfl
-         case hbefore => decide
-         case htyped => decide)
+         case hvis => decide
+         case htyped => first | assumption | decide)
       | fail "hoare: the axioms visible to the callee do not follow from the caller's"))
   evalTactic (← `(tactic| case' pre =>
     refine Strata.Hoare.preAsPredicate_intro ?_
@@ -1343,9 +1719,10 @@ elab "hoare_open_call" : tactic => withMainContext do
   -- the callee's `ensures`
   let posts ← withMainContext do
     listElems (← Term.elabTerm (← `(($procStx).spec.postconditions.toList)) none)
+  let naming ← Naming.of (← getMainGoal)
   for e in posts, i in List.range posts.length do
     let (label, _) ← withMainContext (pairElems e)
-    let hId := mkIdent (Name.mkSimple ("h" ++ clauseName (← strLit label)))
+    let hId := mkIdent (naming.clause (← currentLCtx) (← strLit label))
     let mem ← memProof i
     evalTactic (← `(tactic| try (
       have $hId:ident := Strata.Hoare.ensures_eval $hpostE:ident $hfac:ident $mem rfl
@@ -1377,15 +1754,16 @@ elab "hoare_open_loop" : tactic => withMainContext do
   let nondet := t.isAppOf ``Strata.Hoare.stepObligationN || t.isAppOf ``Strata.Hoare.exitObligationN
   unless det || nondet do
     throwError "hoare: not a loop obligation{indentExpr t}"
-  let ρ := mkIdent `ρ
-  let σ := mkIdent `σ
-  let f := mkIdent `f
-  let hagree := mkIdent `hagree
-  let hpre := mkIdent `hpre
-  let hF := mkIdent `hF
-  let hΓ := mkIdent `hΓ
-  let hinvs := mkIdent `hinvs
-  let hguard := mkIdent `hguard
+  let ρ := own `ρ
+  let σ := own `σ
+  let f := own `f
+  let hagree := own `hagree
+  let hpre := own `hpre
+  let hF := own `hF
+  let hΓ := own `hΓ
+  let hinvs := own `hinvs
+  let naming ← Naming.of (← getMainGoal)
+  let hguard := mkIdent (naming.fresh (← getLCtx) "hguard")
   evalTactic (← `(tactic| simp only [Strata.Hoare.stepObligation, Strata.Hoare.exitObligation,
     Strata.Hoare.stepObligationN, Strata.Hoare.exitObligationN, Strata.Hoare.wpProj]))
   if det then
@@ -1461,19 +1839,59 @@ def goalLabel? (ty : Expr) : Option String :=
     else firstStrLit? (t.getArg! 1)
   | none => firstStrLit? ty
 
-/-- Name every goal after its path and the label of its condition; an unlabeled invariant is
-`inv_1`, `inv_2`, … in the order written. -/
-elab "hoare_tag_clauses" : tactic => do
-  let gs ← getGoals
-  let mut k := 0
-  for g in gs do
-    let ty ← instantiateMVars (← g.getType)
-    let label ← match goalLabel? ty with
-      | some "" => k := k + 1; pure (some s!"inv_{k}")
-      | l => pure (l.map clauseName)
-    setGoals [g]
-    tagClause label
-  setGoals gs
+/-- The name of the condition the goal `g` checks: its label. An invariant without a label is
+`inv_<i>`, the `i`-th invariant of its loop, as its hypothesis is `hinv_<i>`; `index?` is its
+position in the list, from zero. Another condition without a label has no name. -/
+def clauseGoalName (g : MVarId) (index? : Option Nat) : MetaM (Option String) := do
+  let ty ← instantiateMVars (← g.getType)
+  let naming ← Naming.of g
+  return match goalLabel? ty, index? with
+    | some "", some i => some s!"inv_{i + 1}"
+    | some "", none => none
+    | l, _ => l.map (clauseName naming.written)
+
+/-- Name the goal after its path and the label of its condition. -/
+elab "hoare_tag_clause" : tactic => do
+  tagClause (← clauseGoalName (← getMainGoal) none)
+
+/-- Split the goal `∀ c ∈ [c₁, …, cₙ], P c` into the goals `P cᵢ`, in the order of the list. Each
+goal is named as it is made, after its path and its clause. So the number of an invariant
+without a label is its position in the list, as for its hypothesis, whatever becomes of the
+other goals. -/
+elab "hoare_split_clauses" : tactic => do
+  let g₀ ← getMainGoal
+  let others := (← getGoals).drop 1
+  let tag ← g₀.getTag
+  let mut clauses : Array MVarId := #[]
+  let mut rest := g₀
+  let mut i := 0
+  repeat
+    setGoals [rest]
+    let split ← Tactic.tryCatch
+      (Tactic.withoutRecover do
+        evalTactic (← `(tactic| refine Strata.Hoare.forall_mem_cons_elem.mpr ⟨?_, ?_⟩))
+        pure true)
+      (fun _ => pure false)
+    unless split do break
+    let [head, tail] ← getGoals
+      | throwError "hoare: unexpected goals after splitting a list of clauses"
+    head.setTag tag
+    tail.setTag tag
+    setGoals [head]
+    evalTactic (← `(tactic| try simp only [false_implies, implies_true, true_implies]))
+    if let [head] ← getGoals then
+      tagClause (← clauseGoalName head (some i))
+      clauses := clauses.push (← getMainGoal)
+    rest := tail
+    i := i + 1
+  setGoals [rest]
+  Tactic.tryCatch
+    (Tactic.withoutRecover do
+      evalTactic (← `(tactic| exact Strata.Hoare.forall_mem_nil_elem.mpr trivial)))
+    (fun _ => do
+      throwError "hoare: the clauses are not a list that is written out{
+        indentExpr (← rest.getType)}")
+  setGoals (clauses.toList ++ others)
 
 /-- Drop what the lifting has consumed: store facts, evaluations, state updates, typing of
 arbitrary values, trivial hypotheses, the facts about the runtime factory, the entry values of
@@ -1491,9 +1909,19 @@ elab "hoare_clear" : tactic => do
     ``Imperative.HasVal.value, ``Imperative.SemanticStore, ``Core.CoreStore, ``Imperative.Env,
     ``Lambda.ModeledFactory, ``Imperative.PureExpr.Factory,
     ``Core.Logic.InitEnvWFParams, ``Imperative.Logic.InitEnvWFParams,
-    ``Lambda.SemValue, ``Imperative.PureExpr.Val, ``Core.Logic.DenoteValuation]
+    ``Lambda.SemValue, ``Imperative.PureExpr.Val, ``Core.Logic.DenoteValuation,
+    ``Strata.Hoare.EntryValue]
   let eqHeads : List Name := [``Imperative.Env.store, ``Imperative.Env.factory,
-    ``Imperative.PureExpr.eval, ``Lambda.LExpr.denoteEval, ``Lambda.ModeledFactory.factory]
+    ``Imperative.PureExpr.eval, ``Lambda.LExpr.denoteEval, ``Lambda.ModeledFactory.factory,
+    ``Core.Specification.Analysis.Program.formulasTypedB]
+  -- the entry values of the outputs: the values the notes are about
+  let entries ← (← getMainGoal).withContext do
+    let mut entries : Array FVarId := #[]
+    for d in ← getLCtx do
+      let ty := (← instantiateMVars d.type).consumeMData
+      if ty.isAppOfArity ``Strata.Hoare.EntryValue 2 then
+        if let .fvar x := ty.getArg! 1 then entries := entries.push x
+    return entries
   clearNoise fun d => do
     let ty ← instantiateMVars d.type
     -- a store fact `σ x = some v` about a store variable
@@ -1503,7 +1931,7 @@ elab "hoare_clear" : tactic => do
         if fty.isConstOf ``Core.CoreStore || fty.isAppOf ``Imperative.SemanticStore then
           return true
     -- the entry value of an output, when nothing mentions it
-    if d.userName.toString.endsWith "_entry" then return true
+    if entries.contains d.fvarId then return true
     -- a condition the lifting could not read is still a fact about the run
     if let some (_, _, rhs) := ty.eq? then
       if rhs.isAppOfArity ``Option.some 2 then
@@ -1631,7 +2059,7 @@ function variable named after it, a type other than `int`, `bool` and the bitvec
 variable with a `Nonempty` instance. What is left mentions no model, so it is a goal about
 uninterpreted functions and types. -/
 elab "hoare_abstract" : tactic => withMainContext do
-  let some fDecl := (← getLCtx).findFromUserName? `F | return
+  let some fDecl ← OwnHyp.factory.find? | return
   let g ← getMainGoal
   let (reverted, g) ← g.revertAfter fDecl.fvarId
   let abstracted ← g.withContext do
@@ -1713,28 +2141,27 @@ invariant to re-establish, or one captured condition (an `assert`). Each ends in
 goals, read by `hoare_clause_goal`. -/
 
 /-- Read one named condition goal: it holds in every world once it evaluates to `true`, which is
-read as a proposition over Lean values. -/
+read as a proposition over Lean values. A `free` clause is not checked: its goal is closed. -/
 syntax "hoare_clause_goal" : tactic
 macro_rules
-  | `(tactic| hoare_clause_goal) => `(tactic| (
-      try intro (_ : _ = Core.Procedure.CheckAttr.Default)
-      try refine Strata.Hoare.clause_intro (by first | assumption | rfl) ?_
-      try dsimp only [Strata.Hoare.condArg, Strata.Hoare.clauseArg]
-      try hoare_read_goal
-      hoare_unfreeze
-      try hoare_seq_facts
-      try hoare_clear))
+  | `(tactic| hoare_clause_goal) => `(tactic| first
+      | (intro (h : Core.Procedure.CheckAttr.Free = Core.Procedure.CheckAttr.Default)
+         cases h)
+      | (try intro (_ : _ = Core.Procedure.CheckAttr.Default)
+         try refine Strata.Hoare.clause_intro (by first | assumption | rfl) ?_
+         try dsimp only [Strata.Hoare.condArg, Strata.Hoare.clauseArg]
+         try hoare_read_goal
+         hoare_unfreeze
+         try hoare_seq_facts
+         try hoare_clear))
 
 /-- The contract's postcondition: one goal per non-free `ensures`. -/
 syntax "hoare_post_contract" : tactic
 macro_rules
   | `(tactic| hoare_post_contract) => `(tactic| (
       refine Strata.Hoare.contractPost_intro ?_
-      simp only [ListMap.toList, List.forall_mem_cons, Strata.Hoare.forall_mem_cons_elem,
-        Strata.Hoare.forall_mem_nil_elem, List.not_mem_nil, false_implies, implies_true,
-        true_implies, and_true]
-      repeat' constructor
-      hoare_tag_clauses
+      try simp only [ListMap.toList]
+      hoare_split_clauses
       all_goals hoare_clause_goal))
 
 /-- The typed variables of a loop invariant, from the store facts of the run: one binding per
@@ -1756,10 +2183,7 @@ macro_rules
 syntax "hoare_post_clauses" : tactic
 macro_rules
   | `(tactic| hoare_post_clauses) => `(tactic| (
-      simp only [Strata.Hoare.forall_mem_cons_elem, Strata.Hoare.forall_mem_nil_elem,
-        List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-      repeat' constructor
-      hoare_tag_clauses
+      hoare_split_clauses
       all_goals hoare_clause_goal))
 
 /-- A loop invariant to re-establish: the runtime factory, the typed variables, the clauses. The
@@ -1813,77 +2237,176 @@ macro_rules
         | exact Strata.Hoare.slot_typed_sort (by assumption) rfl
         | skip))
 
-/-- Dispatch a final goal on its shape. -/
-syntax "hoare_post" : tactic
-macro_rules
-  | `(tactic| hoare_post) => `(tactic| first
-      | hoare_post_contract
-      | hoare_post_inv
+/-- Read a final goal, by what it is: the contract's postcondition, a loop invariant to
+re-establish, the frame of a loop body, the typing of a callee's formals, or one condition. A
+frame the run does not close is left as a condition. -/
+elab "hoare_post" : tactic => withMainContext do
+  let t := (← instantiateMVars (← getMainTarget)).consumeMData
+  if t.isAppOf ``Core.Logic.Hoare.Procedure.contractPost then
+    evalTactic (← `(tactic| hoare_post_contract))
+  else if t.isAppOf ``Strata.Hoare.loopInv then
+    evalTactic (← `(tactic| hoare_post_inv))
+  else if t.isAppOf ``Strata.Hoare.agreeExcept then
+    evalTactic (← `(tactic| first
       | (hoare_post_frame; done)
-      | hoare_post_formals
-      | (hoare_tag_clauses; hoare_clause_goal)
-      | skip)
+      | (hoare_tag_clause; hoare_clause_goal)))
+  else if t.isAppOf ``Core.Logic.Hoare.Procedure.inputAsPredicate ||
+      t.isAppOf ``Core.Logic.Hoare.Procedure.outputAsPredicate then
+    evalTactic (← `(tactic| hoare_post_formals))
+  else
+    evalTactic (← `(tactic| (hoare_tag_clause; hoare_clause_goal)))
 
 /-! ## The pipeline -/
 
-/-- Open a `Procedure.contractTriple` goal and run `hoare_wp` on it. The contract of a procedure
-without a body is trusted, and its goal is closed. -/
-syntax "hoare_contract" : tactic
-set_option hygiene false in
-macro_rules
-  | `(tactic| hoare_contract) => `(tactic| first
-      | exact Strata.Hoare.contractTriple_abstract _ _ _ _ (by rfl) (by rfl) (by decide)
-          (by first | rfl | decide)
-      | (refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) (fun F => ?_)
-         apply Strata.Hoare.vc_entry
-         hoare_wp
-         hoare_check_supported))
+/-- Run `tac` on every goal. A goal on which `tac` fails stays, and the error of `tac` on it is
+reported, so that a mistake in `tac` is not read as a goal it could not close. -/
+elab "hoare_finish " tac:tacticSeq : tactic => do
+  let mut left : Array MVarId := #[]
+  for g in ← getUnsolvedGoals do
+    setGoals [g]
+    let saved ← saveState
+    try
+      -- Without recovery: an error in `tac` is caught here, not turned into a closed goal.
+      Tactic.withoutRecover (evalTactic tac)
+      left := left ++ (← getUnsolvedGoals)
+    catch e =>
+      saved.restore
+      logException e
+      left := left.push g
+  setGoals left.toList
 
-/-- Introduce a verification condition, the entry implication or a loop obligation, and split it
-into one goal per condition. -/
-syntax "hoare_vcs" : tactic
-set_option hygiene false in
-macro_rules
-  | `(tactic| hoare_vcs) => `(tactic| (
-      intro ρ hpre
-      hoare_open_pre
-      try hoare_unfold_wp
-      repeat' first
-        | (intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
-            (hev : Core.Expression.eval _ _ _ = some _)
-            (hup : Imperative.UpdateState Core.Expression _ _ _ _))
-        | (intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
-            (hev : Core.Expression.eval _ _ _ = some _)
-            (hini : Imperative.InitState Core.Expression _ _ _ _))
-        | (intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
-            (hup : Imperative.UpdateState Core.Expression _ _ _ _)
-            (hty : Imperative.HasVal.valueOfStoredTy (P := Core.Expression) _ _ _ _))
-        | (intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
-            (hini : Imperative.InitState Core.Expression _ _ _ _)
-            (hty : Imperative.HasVal.valueOfTy (P := Core.Expression) _ _ _))
-        | (intro (hguard : Core.Expression.eval _ _ _ = some _))
-        | (intro (hassume : ∃ _, _))
-        | hoare_open_loop
-        | hoare_open_call
-        | hoare_split_and))
+/-- Introduce the condition of a branch, `eval F σ c = some _`, as `hguard`. -/
+elab "hoare_intro_guard" : tactic => withMainContext do
+  let naming ← Naming.of (← getMainGoal)
+  let hguard := mkIdent (naming.fresh (← getLCtx) "hguard")
+  evalTactic (← `(tactic| intro ($hguard:ident : Core.Expression.eval _ _ _ = some _)))
+
+/-- What a verification condition asks next, read off its shape. -/
+inductive VcStep where
+  /-- `∀ σ' v, eval … = some v → UpdateState … → …`: an assignment. -/
+  | assign
+  /-- `∀ σ' v, eval … = some v → InitState … → …`: a declaration with a value. -/
+  | declare
+  /-- `∀ σ' v, UpdateState … → valueOfStoredTy … → …`: a `havoc`. -/
+  | havoc
+  /-- `∀ σ' v, InitState … → valueOfTy … → …`: a declaration without a value. -/
+  | declareAny
+  /-- `eval … = some _ → …`: the condition of a branch. -/
+  | guard
+  /-- `(∃ world, …) → …`: an `assume`. -/
+  | assume
+  /-- The obligation of a loop. -/
+  | loop
+  /-- The condition of a call. -/
+  | call
+  /-- A conjunction. -/
+  | split
+  /-- The weakest precondition of a statement, still folded. -/
+  | unfold
+  /-- A condition to read: nothing to open. -/
+  | done
+
+/-- The step a condition asks next. -/
+def vcStep (t : Expr) : MetaM VcStep := do
+  let t := (← whnfCore t).consumeMData
+  if [``Strata.Hoare.stepObligation, ``Strata.Hoare.exitObligation,
+      ``Strata.Hoare.stepObligationN, ``Strata.Hoare.exitObligationN].any t.isAppOf then
+    return .loop
+  if t.isAppOfArity ``Strata.Hoare.wpCallArgs 12 then return .call
+  if t.isAppOf ``Strata.Hoare.wpIteNondet then return .split
+  if [``Strata.Hoare.wpSet, ``Strata.Hoare.wpInit, ``Strata.Hoare.wpIte, ``Strata.Hoare.wpAssert,
+      ``Strata.Hoare.wpAssume, ``Strata.Hoare.wpHavoc, ``Strata.Hoare.wpInitNondet,
+      ``Strata.Hoare.wpProj, ``Strata.Hoare.wpLoop, ``Strata.Hoare.wpLoopN].any t.isAppOf then
+    return .unfold
+  let isEval (e : Expr) : Bool :=
+    match e.consumeMData.eq? with
+    | some (_, lhs, _) =>
+      lhs.isAppOf ``Imperative.PureExpr.eval || lhs.isAppOf ``Lambda.LExpr.denoteEval
+    | none => false
+  if let .forallE _ d b _ := t then
+    if !b.hasLooseBVars then
+      -- an implication
+      if isEval d then return .guard
+      if d.consumeMData.isAppOfArity ``Exists 2 then return .assume
+    else if let .forallE _ _ (.forallE _ p₁ (.forallE _ p₂ _ _) _) _ := b then
+      -- `∀ σ' v, p₁ → p₂ → …`
+      let p₁ := p₁.consumeMData
+      let p₂ := p₂.consumeMData
+      if isEval p₁ && p₂.isAppOf ``Imperative.UpdateState then return .assign
+      if isEval p₁ && p₂.isAppOf ``Imperative.InitState then return .declare
+      if p₁.isAppOf ``Imperative.UpdateState && p₂.isAppOf ``Imperative.HasVal.valueOfStoredTy then
+        return .havoc
+      if p₁.isAppOf ``Imperative.InitState && p₂.isAppOf ``Imperative.HasVal.valueOfTy then
+        return .declareAny
+  if (← whnfR t).consumeMData.isAppOf ``And then return .split
+  return .done
+
+/-- Open the condition `g` step by step, each step the one its shape asks (`vcStep`), down to
+the conditions to read. A step that fails is an error: the condition has the shape of the step,
+so the failure is not a sign that another step applies. -/
+partial def openVc (g : MVarId) : TacticM (List MVarId) := g.withContext do
+  if ← g.isAssigned then return []
+  let step ← vcStep (← instantiateMVars (← g.getType))
+  let tac : TSyntax `tactic ← match step with
+    | .assign => `(tactic| intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
+        (hev : Core.Expression.eval _ _ _ = some _)
+        (hup : Imperative.UpdateState Core.Expression _ _ _ _))
+    | .declare => `(tactic| intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
+        (hev : Core.Expression.eval _ _ _ = some _)
+        (hini : Imperative.InitState Core.Expression _ _ _ _))
+    | .havoc => `(tactic| intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
+        (hup : Imperative.UpdateState Core.Expression _ _ _ _)
+        (hty : Imperative.HasVal.valueOfStoredTy (P := Core.Expression) _ _ _ _))
+    | .declareAny => `(tactic| intro (σ' : Core.CoreStore) (v : Core.Expression.Val)
+        (hini : Imperative.InitState Core.Expression _ _ _ _)
+        (hty : Imperative.HasVal.valueOfTy (P := Core.Expression) _ _ _))
+    | .guard => `(tactic| hoare_intro_guard)
+    | .assume => `(tactic| intro (hassume : ∃ _, _))
+    | .loop => `(tactic| hoare_open_loop)
+    | .call => `(tactic| hoare_open_call)
+    | .split => `(tactic| hoare_split_and)
+    | .unfold => `(tactic| hoare_unfold_wp)
+    | .done => return [g]
+  setGoals [g]
+  Tactic.withoutRecover (evalTactic tac)
+  let mut out := []
+  for g' in ← getUnsolvedGoals do
+    out := out ++ (← openVc g')
+  return out
+
+/-- Introduce a verification condition, the entry implication, and open it into one goal per
+condition: each statement of the run is introduced, each loop obligation and each call opened,
+each conjunction split. -/
+elab "hoare_vcs" : tactic => do
+  let ρ := own `ρ
+  let hpre := own `hpre
+  evalTactic (← `(tactic| (
+    intro $ρ:ident $hpre:ident
+    hoare_open_pre
+    try hoare_unfold_wp)))
+  match ← getUnsolvedGoals with
+  | g :: rest => setGoals ((← openVc g) ++ rest)
+  | [] => pure ()
 
 /-- Evaluate the run's stores and read the conditions, leaving goals over Lean values. The
-evaluation is repeated to a fixpoint: a value one statement assigns is a variable until it is
-evaluated and substituted, and only then can the next statement's reading of it evaluate; the
-value of a `havoc` is read once the value it replaces is known. At the end each goal is
-generalized over the model (`hoare_abstract`). -/
+steps are repeated until none of them reads anything more: a value one statement assigns is a
+variable until it is evaluated and substituted, and only then can the next statement's reading
+of it evaluate; the value of a `havoc` is read once the value it replaces is known; a condition
+is read once its variables are, and what it says may be what a later statement needs, a divisor
+that is not zero. So the order of the steps does not decide what is read. At the end each goal
+is generalized over the model (`hoare_abstract`). -/
 syntax "hoare_lift" : tactic
 macro_rules
   | `(tactic| hoare_lift) => `(tactic| (
       hoare_tag_branch
-      try subst_vars
+      try hoare_subst
+      hoare_assume
       repeat first
-        | (hoare_eval at *; try subst_vars)
+        | (hoare_eval at *; try hoare_subst)
         | hoare_nondet_values
         | hoare_read_prev
         | hoare_denote_values
-      hoare_assume
-      hoare_read_conditions
+        | hoare_read_conditions
       hoare_post <;> (try with_reducible assumption) <;> hoare_unfreeze <;> (try hoare_abstract)))
 
 end Strata.Hoare

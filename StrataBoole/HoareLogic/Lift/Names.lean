@@ -5,6 +5,7 @@
 -/
 import Lean.Elab.Tactic
 import Strata.Languages.Core.Statement
+import StrataBoole.HoareLogic.Reflect.Registry
 
 /-! # Reading the program from a goal, naming the goals
 
@@ -77,14 +78,31 @@ def memProof : Nat → TermElabM (TSyntax `term)
     let s ← memProof n
     `(List.mem_cons_of_mem _ $s)
 
-/-- The `argIdx`-th argument of the type of the hypothesis `h`. -/
-def argOf (h : Name) (argIdx : Nat) : TacticM Expr := do
-  let some decl := (← getLCtx).findFromUserName? h
-    | throwError "no hypothesis `{h}`"
-  let ty ← instantiateMVars decl.type
-  let args := ty.getAppArgs
-  unless argIdx < args.size do throwError "unexpected shape of `{h}`{indentExpr ty}"
-  return args[argIdx]!
+/-! ## Names of the tactics' own hypotheses
+
+The tactics introduce hypotheses for themselves: the runtime factory, the facts about the entry,
+the store facts of the variables. Such a hypothesis is introduced under a name with a macro
+scope, so that the name differs from every name a program declares and from every name a proof
+writes, and a goal shows it as inaccessible. The tactics do not find these hypotheses by their
+names: each is found by what it states (`OwnHyp` in `Hoare/Tactic.lean`). Only the names made
+for the user are plain: a variable, a clause as `h<label>`, the condition of a loop or a branch
+as `hguard`. -/
+
+/-- A name with a macro scope for a hypothesis of the tactics' own, shown as `n✝`. -/
+def ownName (n : Name) : Name := addMacroScope `Strata.Hoare n 0
+
+/-- `ownName` as an identifier. -/
+def own (n : Name) : Ident := mkIdent (ownName n)
+
+/-- The store fact of the variable `x`, shown as `h<x>`: one of the tactics' own, in a scope apart
+from `ownName`, since `x` is any name of the program. -/
+def storeFact (x : String) : Ident :=
+  mkIdent (addMacroScope `Strata.Hoare.Store (Name.mkSimple ("h" ++ x)) 0)
+
+/-- The fact that `old x` holds the entry value of the `inout` parameter `x`, shown as
+`hold_<x>`: one of the tactics' own, in a scope apart from `ownName` and `storeFact`. -/
+def oldFact (x : String) : Ident :=
+  mkIdent (addMacroScope `Strata.Hoare.Old (Name.mkSimple ("hold_" ++ x)) 0)
 
 /-- The first string literal in an expression. -/
 def firstStrLit? (e : Expr) : Option String :=
@@ -101,21 +119,43 @@ from the entry. -/
 
 /-- The kinds of clause the lowering labels itself when the program writes no label. -/
 def generatedLabelKinds : List String :=
-  ["requires", "ensures", "assert", "assume", "cover", "axiom", "lemma"]
+  ["requires", "ensures", "assert", "assume", "cover", "axiom", "lemma", "choose"]
 
-/-- The label of a clause as a name. The lowering labels a clause written without a label
-`<kind>_<counter>_<offset>`, with the kind after the procedure's name for a `requires` or an
-`ensures`; `<offset>` is the position of the clause in the source text. The name drops the
-offset, which the counter makes redundant, so that it does not change with the text before the
-clause. A written label is its own name. -/
-def clauseName (label : String) : String :=
+/-- The name of a label of the form the lowering generates, if `label` has that form. The
+lowering labels a clause written without a label `<kind>_<counter>_<offset>`, with the kind
+after the procedure's name for a `requires` or an `ensures`; `<offset>` is the position of the
+clause in the source text. The name drops the offset, which the counter makes redundant, so
+that it does not change with the text before the clause. The existence condition of a `choose`
+is labeled `choose_<counter>_<offset>_exists`, and its name is `choose_<counter>_exists`. -/
+def generatedName? (label : String) : Option String :=
   let digits (s : String) : Bool := !s.isEmpty && s.all Char.isDigit
+  let short (parts : List String) : Option (List String) :=
+    match parts with
+    | offset :: counter :: kind :: front =>
+      if digits offset && digits counter && generatedLabelKinds.contains kind then
+        some (front.reverse ++ [kind, counter])
+      else none
+    | _ => none
   match (label.splitOn "_").reverse with
-  | offset :: counter :: kind :: front =>
-    if digits offset && digits counter && generatedLabelKinds.contains kind then
-      "_".intercalate (front.reverse ++ [kind, counter])
-    else label
-  | _ => label
+  | "exists" :: rest =>
+    (short rest).bind fun parts =>
+      if parts.contains "choose" then some ("_".intercalate (parts ++ ["exists"])) else none
+  | parts => (short parts).map ("_".intercalate ·)
+
+/-- The label of a clause as a name: the label itself, or, for a label the lowering generated,
+the label without the source offset (`generatedName?`).
+
+`written` are the labels the source of the program writes, as `boole_reflect` recorded them. A
+label among them is a written one, whatever its form: `lemma_2_1` stays `lemma_2_1`. For a
+program without that record, one that `boole_reflect` did not reflect, the form of the label
+decides. -/
+def clauseName (written : Option (Array String)) (label : String) : String :=
+  match generatedName? label with
+  | none => label
+  | some short =>
+    match written with
+    | some w => if w.contains label then label else short
+    | none => short
 
 /-- The components of a goal's tag that describe the path to it: the branch of an `if` (`then`
 and `else`, also as the rule premises `ifTrue` and `ifFalse`) and the obligation of a loop
@@ -147,6 +187,89 @@ def splitAnd : TacticM Unit := withMainContext do
   unless t.consumeMData.isAppOf ``And do throwError "not a conjunction{indentExpr t}"
   evalTactic (← `(tactic| constructor))
   for g in (← getGoals).take 2 do g.setTag tag
+
+/-! ## Names of the hypotheses made for the user
+
+A hypothesis the tactics make for the user has a plain name, derived from the program: `h<label>`
+for a clause, `hguard` for the condition of a loop or a branch, the label of an axiom,
+`<f>_def` for the definition of a function. No two hypotheses of a goal have the same name, and
+none has the name of a variable, a function or a type of the program: a name that is taken is
+primed (`hguard'`, `hguard''`). So every hypothesis can be named in a proof, and which one a name
+means does not depend on the order of the hypotheses in the context, which rewriting changes.
+
+A variable keeps its own name. The value a `havoc` or a call gives it is the name primed until
+it is new; the value a loop binds it to hides the value it had before the loop. -/
+
+/-- What the tactics know of the program and the procedure a goal is about, from the table of
+reflected programs. -/
+structure Naming where
+  /-- The labels the source writes; `none` for a program `boole_reflect` did not reflect. -/
+  written : Option (Array String) := none
+  /-- The names of the procedure's variables. -/
+  vars : Array String := #[]
+  /-- The names of the program's functions and types. -/
+  globals : Array String := #[]
+
+/-- The record of the goal `g`: the reflected program whose Core AST the goal or a hypothesis
+mentions, and in it the procedure the entry is of, which `entryPre p name …` and
+`p.factoryBeforeProcedure name` name. -/
+def Naming.of (g : MVarId) : MetaM Naming := g.withContext do
+  let env ← getEnv
+  let ast? (t : Expr) : Option Strata.Reflect.Reflected :=
+    if t.isConst then Strata.Reflect.reflectedOfAst? env t.constName! else none
+  let mut types := #[← instantiateMVars (← g.getType)]
+  for d in ← getLCtx do
+    types := types.push (← instantiateMVars d.type)
+  -- the procedure, where the goal names it
+  for ty in types do
+    let some t := ty.find? fun t =>
+      (t.isAppOfArity `Core.Program.factoryBeforeProcedure 2 && (ast? (t.getArg! 0)).isSome) ||
+      (t.isAppOf `Strata.Hoare.entryPre && t.getAppNumArgs ≥ 2 && (ast? (t.getArg! 0)).isSome)
+      | continue
+    let some r := ast? (t.getArg! 0) | continue
+    let vars := match t.getArg! 1 with
+      | .lit (.strVal name) => (r.procs.find? (·.name == name)).map (·.vars) |>.getD #[]
+      | _ => #[]
+    return { written := some r.written, vars, globals := r.globals }
+  -- the program alone
+  for ty in types do
+    if let some t := ty.find? fun t => (ast? t).isSome then
+      if let some r := ast? t then return { written := some r.written, globals := r.globals }
+  return {}
+
+/-- The first of `base`, `base'`, `base''`, … that `taken` does not hold of. -/
+def firstFree (base : String) (bound : Nat) (taken : String → Bool) : Name := Id.run do
+  let mut name := base
+  for _ in [0 : bound] do
+    unless taken name do return Name.mkSimple name
+    name := name ++ "'"
+  return Name.mkSimple name
+
+/-- A name for a hypothesis: the first of `base`, `base'`, `base''`, … that is not a name of the
+context `lctx`, not the name of a variable, a function or a type of the program, and not in
+`reserved`. -/
+def Naming.fresh (n : Naming) (lctx : LocalContext) (base : String)
+    (reserved : List String := []) : Name :=
+  firstFree base (lctx.size + n.vars.size + n.globals.size + reserved.length + 1) fun name =>
+    (lctx.findFromUserName? (Name.mkSimple name)).isSome || n.vars.contains name ||
+      n.globals.contains name || reserved.contains name
+
+/-- A name for a value of the variable `x`: `x` itself, primed until it is not a name of the
+context nor the name of another variable, of a function or of a type of the program. -/
+def Naming.value (n : Naming) (lctx : LocalContext) (x : String) : Name :=
+  firstFree x (lctx.size + n.vars.size + n.globals.size + 1) fun name =>
+    (lctx.findFromUserName? (Name.mkSimple name)).isSome ||
+      (name != x && (n.vars.contains name || n.globals.contains name))
+
+/-- The name of the hypothesis a clause labeled `label` becomes: `h<label>`, primed if that is
+taken. `hguard` is kept for the condition of a loop or a branch, so a clause labeled `guard`
+is `hguard'`. -/
+def Naming.clause (n : Naming) (lctx : LocalContext) (label : String) : Name :=
+  n.fresh lctx ("h" ++ clauseName n.written label) ["hguard"]
+
+/-- The context of the main goal, as it is now. -/
+def currentLCtx : TacticM LocalContext := do
+  (← getMainGoal).withContext getLCtx
 
 /-! ## Clearing -/
 

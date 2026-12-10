@@ -112,4 +112,99 @@ example (params : Core.Logic.InitEnvWFParams) :
 #guard_msgs in
 #print axioms callPgm.Twice_contract
 
+/-! ## The order of the declarations
+
+A callee may be declared after its caller, as `Late` is after `Early`. The two must see the same
+functions, so no function and no datatype may be declared between them. A callee declared later
+also sees the axioms declared in between, and its contract may rely on them, so there may be
+none: `BeforeAxiom` cannot call `AfterAxiom`, while `UsesLate`, declared after the axiom, can
+call `Late`. A call the rule does not cover stops `hoare_contract` with the condition the call
+does not meet. -/
+
+def orderPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure Early (n : int) returns (m : int)
+spec {
+  requires [pos]: n >= 0;
+  ensures [res]: m > n;
+}
+{
+  call m := Late(n);
+};
+
+procedure Late (x : int) returns (r : int)
+spec {
+  requires [nonneg]: x >= 0;
+  ensures [bigger]: r > x;
+};
+
+procedure BeforeAxiom (n : int) returns (m : int)
+spec {
+  ensures [res]: m >= n;
+}
+{
+  call m := AfterAxiom(n);
+};
+
+axiom [squares]: (∀ k : int . k * k >= 0);
+
+procedure AfterAxiom (x : int) returns (r : int)
+spec {
+  ensures [ge]: r >= x;
+};
+
+procedure UsesLate (n : int) returns (m : int)
+spec {
+  requires [pos]: n >= 0;
+  ensures [res]: m > n;
+}
+{
+  call m := Late(n);
+};
+
+procedure BeforeFunction (n : int) returns (m : int)
+spec {
+  ensures [res]: m >= n;
+}
+{
+  call m := AfterFunction(n);
+};
+
+function twice(x : int) : int { x + x }
+
+procedure AfterFunction (x : int) returns (r : int)
+spec {
+  ensures [ge]: r >= x;
+};
+#end
+
+boole_prove orderPgm Early
+boole_prove orderPgm UsesLate
+
+/--
+error: hoare: no rule for the call
+  ⟦call AfterAxiom(n, out m)⟧
+hoare: the callee is declared after the caller, and an axiom is declared between the two
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple orderPgm_ast params "BeforeAxiom" := by
+  hoare_contract
+
+/--
+error: hoare: no rule for the call
+  ⟦call AfterFunction(n, out m)⟧
+hoare: a function or a datatype is declared between the callee and the caller
+-/
+#guard_msgs in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple orderPgm_ast params "BeforeFunction" := by
+  hoare_contract
+
+/-- info: 'Strata.BooleTest.orderPgm.Early_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms orderPgm.Early_contract
+
 end Strata.BooleTest

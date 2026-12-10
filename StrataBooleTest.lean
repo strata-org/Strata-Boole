@@ -84,6 +84,9 @@ import StrataBooleTest.HoareLogic.boole_functions
 import StrataBooleTest.HoareLogic.boole_smt
 import StrataBooleTest.HoareLogic.boole_trusted
 import StrataBooleTest.HoareLogic.boole_unlabeled
+import StrataBooleTest.HoareLogic.boole_names
+import StrataBooleTest.HoareLogic.boole_free
+import StrataBooleTest.HoareLogic.boole_loop_writes
 import StrataBooleTest.HoareLogic.boole_two_programs
 import StrataBooleTest.HoareLogic.boole_imported
 import StrataBooleTest.HoareLogic.boole_display

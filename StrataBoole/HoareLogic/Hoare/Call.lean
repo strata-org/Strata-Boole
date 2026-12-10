@@ -21,7 +21,9 @@ callee's body writes only its outputs and leaves them typed.
 visible at the caller. An abstract procedure has no run, so the two conditions on its body hold,
 and it meets its contract by definition: the contract is trusted. The two factories agree when
 no function or datatype is declared between the callee and the caller
-(`factoryBeforeProcedure_eq_of_between`). -/
+(`factoryBeforeProcedure_eq_of_visible`), whichever is declared first. The axioms visible to a
+callee declared later are those of the caller when no axiom is declared between the two
+(`axiomsBeforeProcedureDecl_callee`). -/
 
 public section
 
@@ -29,16 +31,20 @@ namespace Strata.Hoare
 
 open Core.Logic Core.Logic.Hoare
 
+/-- Whether a declaration leaves the factory as it is: it declares no function and no
+datatype. -/
+@[expose] def addsNoFunction (d : Core.Decl) : Bool :=
+  match d with
+  | .func _ _ | .recFuncBlock _ _ => false
+  | .type (.data _) _ => false
+  | _ => true
+
 /-- The factory visible at `callee` is the one visible at `caller` when `callee` is declared no
 later and no declaration between them adds a function. -/
 theorem factoryBeforeProcedure_eq_of_between {p : Core.Program} {caller callee : String}
     (hbefore : (p.declsBeforeProcedure callee).length ≤ (p.declsBeforeProcedure caller).length)
     (hnone : ((p.declsBeforeProcedure caller).drop (p.declsBeforeProcedure callee).length).all
-      fun d =>
-        match d with
-        | .func _ _ | .recFuncBlock _ _ => false
-        | .type (.data _) _ => false
-        | _ => true) :
+      addsNoFunction) :
     p.factoryBeforeProcedure callee = p.factoryBeforeProcedure caller := by
   obtain ⟨rest, hrest⟩ : p.declsBeforeProcedure callee <+: p.declsBeforeProcedure caller :=
     List.prefix_of_prefix_length_le (List.takeWhile_prefix _) (List.takeWhile_prefix _) hbefore
@@ -54,15 +60,79 @@ theorem factoryBeforeProcedure_eq_of_between {p : Core.Program} {caller callee :
     rw [List.foldl_cons]
     have hd : Core.Decl.addToRuntimeFactory F d = F := by
       cases d with
-      | func => simp at hnone
-      | recFuncBlock => simp at hnone
+      | func => simp [addsNoFunction] at hnone
+      | recFuncBlock => simp [addsNoFunction] at hnone
       | type t =>
         cases t with
-        | data => simp at hnone
+        | data => simp [addsNoFunction] at hnone
         | _ => rfl
       | _ => rfl
     rw [hd]
     exact ih hnone.2 F
+
+/-- Whether the factory visible at `callee` is the one visible at `caller`: no function and no
+datatype is declared between the two, whichever is declared first. -/
+@[expose] def calleeFactoryVisible (p : Core.Program) (caller callee : String) : Bool :=
+  if (p.declsBeforeProcedure callee).length ≤ (p.declsBeforeProcedure caller).length then
+    ((p.declsBeforeProcedure caller).drop (p.declsBeforeProcedure callee).length).all
+      addsNoFunction
+  else
+    ((p.declsBeforeProcedure callee).drop (p.declsBeforeProcedure caller).length).all
+      addsNoFunction
+
+theorem factoryBeforeProcedure_eq_of_visible {p : Core.Program} {caller callee : String}
+    (h : calleeFactoryVisible p caller callee = true) :
+    p.factoryBeforeProcedure callee = p.factoryBeforeProcedure caller := by
+  unfold calleeFactoryVisible at h
+  by_cases hle : (p.declsBeforeProcedure callee).length ≤ (p.declsBeforeProcedure caller).length
+  · simp only [hle, ↓reduceIte] at h
+    exact factoryBeforeProcedure_eq_of_between hle h
+  · simp only [hle, ↓reduceIte] at h
+    exact (factoryBeforeProcedure_eq_of_between (by omega) h).symm
+
+/-- Whether the axioms declared before `callee` are among those declared before `caller`:
+`callee` is declared no later, or no axiom and no `distinct` is declared between the two. -/
+@[expose] def calleeAxiomsVisible (p : Core.Program) (caller callee : String) : Bool :=
+  decide ((p.declsBeforeProcedure callee).length ≤ (p.declsBeforeProcedure caller).length) ||
+    ((p.declsBeforeProcedure callee).drop (p.declsBeforeProcedure caller).length).all fun d =>
+      match d with
+      | .ax _ _ | .distinct _ _ _ => false
+      | _ => true
+
+/-- The callee's axioms at a call, from the caller's entry, for a callee declared before the
+caller or after it (`calleeAxiomsVisible`). -/
+theorem axiomsBeforeProcedureDecl_callee {caller callee : String} {p : Core.Program}
+    {ρ ρ' : Imperative.Env Core.Expression}
+    (hvis : calleeAxiomsVisible p caller callee = true)
+    (htyped : Core.Specification.Analysis.Program.formulasTypedB p = true)
+    (hfac : ρ.factory = ρ'.factory)
+    (h : Core.Specification.AxiomsBeforeProcedureDecl caller p ρ) :
+    Core.Specification.AxiomsBeforeProcedureDecl callee p ρ' := by
+  by_cases hle : (p.declsBeforeProcedure callee).length ≤ (p.declsBeforeProcedure caller).length
+  · exact Core.Specification.AxiomsBeforeProcedureDecl.callee hle htyped hfac h
+  · refine Core.Specification.AxiomsBeforeProcedureDecl.of_closed htyped hfac ?_
+    unfold calleeAxiomsVisible at hvis
+    rw [decide_eq_false hle, Bool.false_or] at hvis
+    obtain ⟨rest, hrest⟩ : p.declsBeforeProcedure caller <+: p.declsBeforeProcedure callee :=
+      List.prefix_of_prefix_length_le (List.takeWhile_prefix _) (List.takeWhile_prefix _)
+        (by omega)
+    unfold Core.Specification.AxiomsBeforeProcedureDecl at h ⊢
+    rw [← hrest, List.drop_left] at hvis
+    rw [← hrest]
+    clear hrest hle
+    generalize p.declsBeforeProcedure caller = decls at h
+    induction decls with
+    | nil =>
+      rw [List.nil_append]
+      clear h
+      induction rest with
+      | nil => trivial
+      | cons d ds ih =>
+        simp only [List.all_cons, Bool.and_eq_true] at hvis
+        cases d <;> simp only [List.foldr_cons] <;> first | exact ih hvis.2 | simp at hvis
+    | cons d ds ih =>
+      cases d <;> simp only [List.cons_append, List.foldr_cons] at h ⊢ <;>
+        first | exact ⟨h.1, ih h.2⟩ | exact ih h
 
 /-- An abstract procedure meets its contract: it has no body to check. -/
 theorem contractTriple_abstract (p : Core.Program) (params : InitEnvWFParams)

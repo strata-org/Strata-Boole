@@ -27,8 +27,9 @@ the command runs in, nor on the other programs of the file.
 Each verification condition the lifting leaves is closed by `omega`, then `grind`; one that
 neither closes stays as an unsolved goal, named after its clause, with its hypotheses, which is
 what the error of the failing theorem lists. `boole_prove pgm proc with tac` closes the
-conditions with `tac` instead. For a procedure without a body the theorem holds by the
-definition of the triple, and a message says that its contract is trusted. -/
+conditions with `tac` instead, and reports the error of `tac` on a condition it does not close.
+For a procedure without a body the theorem holds by the definition of the triple, and a message
+says that its contract is trusted. -/
 
 open Lean Elab Command
 
@@ -51,7 +52,7 @@ syntax (name := booleProve) "boole_prove " ident ident (" with " tacticSeq)? : c
     logInfo m!"boole_prove: `{procStr}` has no body; its contract is trusted, and the theorem \
       holds by the definition of the triple"
   let finish ← match tac with
-    | some t => `(tactic| all_goals try ($t))
+    | some t => `(tactic| hoare_finish $t)
     | none => `(tactic| all_goals try (first | omega | (intros; omega) | grind))
   -- The theorem is under the program, whatever the current namespace; it is private when the
   -- program is.
