@@ -133,6 +133,10 @@ syntax ppAllowUngrouped (&"free" ppHardSpace)? &"ensures" ppHardSpace (core_labe
 syntax ppAllowUngrouped &"procedure" ppHardSpace ident "(" core_param,* ")"
   ppIndent(ppLine &"spec" ppHardSpace "{" ppIndent((ppLine core_clause ";")*) ppLine "}"
     ppLine "{" ppIndent(ppLine sepBy(core_stmt, ";", ";" ppLine)) ppLine "}") : core_proc
+/-- A procedure without a body. -/
+syntax ppAllowUngrouped &"procedure" ppHardSpace ident "(" core_param,* ")"
+  ppIndent(ppLine &"spec" ppHardSpace "{" ppIndent((ppLine core_clause ";")*) ppLine "}") :
+  core_proc
 
 /-- A Core expression, displayed. -/
 syntax:max "⟪" core_expr "⟫" : term
@@ -179,6 +183,28 @@ def identName? (e : Lean.Expr) : Option String := do
 
 /-- A Core variable or label, as an identifier. -/
 def nameIdent (s : String) : Ident := mkIdent (.mkSimple s)
+
+/-- The string literals of a term, added to `acc`. Every name a Core expression mentions, of a
+variable, an operator or a binder, is one of them. -/
+partial def strLits (e : Lean.Expr) (acc : List String := []) : List String :=
+  match e with
+  | .app f a => strLits a (strLits f acc)
+  | .mdata _ b => strLits b acc
+  | .lit (.strVal s) => if acc.contains s then acc else s :: acc
+  | _ => acc
+
+/-- The name a binder is displayed with: its own, or, when it has none, the first of `x`, `x1`,
+`x2`, … that no enclosing binder is displayed with and that `scope`, the part of the expression
+under the binder, does not mention. So the name stands for the bound variable only. -/
+def binderName (name : Option String) (bound : List String) (scope : List Lean.Expr) : String :=
+  match name with
+  | some s => if s.isEmpty then fresh else s
+  | none => fresh
+where
+  fresh : String :=
+    let taken := scope.foldl (fun acc e => strLits e acc) bound
+    let candidates := "x" :: (List.range taken.length).map fun k => s!"x{k + 1}"
+    (candidates.find? fun c => !taken.contains c).getD "x"
 
 /-- A Core operator name such as `Int.DivT`, as a dotted identifier. -/
 def opIdent (s : String) : Ident := mkIdent s.toName
@@ -319,8 +345,8 @@ partial def coreExpr (bound : List String) : DelabM Shown := do
       else atom (← `(core_expr| $n:num))
     else if k.isAppOfArity ``Lambda.LConst.boolConst 1 then
       match (k.getArg! 0).consumeMData with
-      | .const ``Bool.true _ => atom (← `(core_expr| true))
-      | .const ``Bool.false _ => atom (← `(core_expr| false))
+      | .const ``Bool.true _ => atom (← `(core_expr| $(nameIdent "true"):ident))
+      | .const ``Bool.false _ => atom (← `(core_expr| $(nameIdent "false"):ident))
       | _ => embedLit
     else if k.isAppOfArity ``Lambda.LConst.strConst 1 then
       let some s := strLit? (k.getArg! 0) | embed
@@ -336,12 +362,12 @@ partial def coreExpr (bound : List String) : DelabM Shown := do
     let f ← withNaryArg 4 (coreExpr bound)
     return ⟨← annot (← `(core_expr| if $(i.stx) then $(t.stx) else $(← f.at 10))), 10⟩
   | ``Lambda.LExpr.abs, 5 =>
-    let x := (strLit? (e.getArg! 2)).getD "x"
+    let x := binderName (strLit? (e.getArg! 2)) bound [e.getArg! 4]
     let ty ← withNaryArg 3 optType
     let body ← withNaryArg 4 (coreExpr (x :: bound))
     return ⟨← annot (← `(core_expr| fun $(nameIdent x) : $ty => $(body.stx))), 10⟩
   | ``Lambda.LExpr.quant, 7 =>
-    let x := (strLit? (e.getArg! 3)).getD "x"
+    let x := binderName (strLit? (e.getArg! 3)) bound [e.getArg! 5, e.getArg! 6]
     let ty ← withNaryArg 4 optType
     let body ← withNaryArg 6 (coreExpr (x :: bound))
     let all := (e.getArg! 2).consumeMData.isConstOf ``Lambda.QuantifierKind.all
@@ -544,6 +570,8 @@ def coreProc : DelabM (TSyntax `core_proc) := do
   let some posts ← withNaryArg 6 (withNaryArg 2 (listLit? (clause true))) | failure
   let some clauses := (pres ++ posts).mapM id | failure
   let body := (e.getArg! 7).consumeMData
+  if body.isAppOfArity ``Imperative.Body.abstract 2 then
+    return ← `(core_proc| procedure $(nameIdent name)($params,*) spec { $[$clauses;]* })
   guard (body.isAppOfArity ``Imperative.Body.structured 4)
   let some ss ← withNaryArg 7 (withNaryArg 2 (listLit? coreStmt)) | failure
   `(core_proc| procedure $(nameIdent name)($params,*) spec { $[$clauses;]* } { $ss;* })
