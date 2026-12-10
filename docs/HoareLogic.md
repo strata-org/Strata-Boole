@@ -175,7 +175,7 @@ theorem sumTo_contract (params : Core.Logic.InitEnvWFParams) :
 ```
 
 1. `boole_reflect sumPgm` runs the translation to Core and Core's type checker, and binds
-   the result as the Lean definition `sumPgm_ast`, and each procedure as `<name>_ast`.
+   the result as the Lean definition `sumPgm_ast`, and each procedure as `sumPgm.<name>_ast`.
    This happens on every build, so the theorem is always about the current source.
 2. `hoare_contract` opens the triple and applies the Hoare rules to the body. At a loop it
    takes the invariant from the program. One implication is left: the entry condition
@@ -190,7 +190,7 @@ theorem sumTo_contract (params : Core.Logic.InitEnvWFParams) :
    the solver's proof in Lean, so the solver finds the proof and Lean checks it.
 
 `boole_prove sumPgm sumTo` does all of this in one command and names the theorem
-`sumTo_contract`. `boole_prove sumPgm sumTo with tac` closes the goals with `tac`.
+`sumPgm.sumTo_contract`. `boole_prove sumPgm sumTo with tac` closes the goals with `tac`.
 
 For `sumTo`, lifting leaves five goals: `range` and `partial` for the invariants on loop
 entry, `step.range` and `step.partial` for the invariants after one iteration, and
@@ -271,7 +271,7 @@ the following is trusted:
 | --- | --- | --- |
 | Core's semantics and the definition of the contract triple | They are the statement of the theorem: what an execution is, and what it means to meet a contract. | nothing: this is the specification |
 | The Boole front end: the parser, the translation to Core (`toCoreProgram`) and Core's type checker | The theorem is about their output. Boole has no semantics of its own yet. | a semantics for Boole that the translation is proved to preserve |
-| The reflection | `boole_reflect` computes that output with compiled code and writes it out as a term, with source locations erased. That the term is the output is checked, not proved: each time, `boole_reflect` runs the translation again and compares the result with the term, also with compiled code. | a kernel-checked equality |
+| The reflection | `boole_reflect` computes that output with compiled code and writes it out as a term, with source locations erased. That the term is the output is checked, not proved: each time, `boole_reflect` runs the translation again and compares the result with the term, also with compiled code. `core_reflect`, which the tests use for programs written in Core, does not make this comparison. | a kernel-checked equality |
 | The program's axioms and the definitions of its recursive functions | They are assumed. If nothing satisfies them, the theorem holds vacuously. | a model that satisfies them |
 | The contract of a procedure declared without a body | It is assumed at each call. | a body and a proof of its triple |
 | The contract as written | The theorem proves this contract, whatever was intended. | |
@@ -296,16 +296,17 @@ translation gives a different Core program in the statement of the theorem.
 
 | | Covered | Not yet |
 | --- | --- | --- |
-| Statements | assignment, declarations with or without a value, `havoc`, `assume`, `assert`, `choose`, blocks, `if` and `if *`, `while`, `while *` and `for` with invariants, `exit` | an `exit` inside a branch or a loop that leaves an outer block |
-| Procedures | `requires` and `ensures`, several results, global variables with `modifies` and `old`, a call of a procedure without a body | a call of a procedure with a body; a call of a procedure with `inout` parameters, so also of one that modifies a global; a call with a function or a datatype declared between callee and caller |
-| Operators lifted to Lean | on `int`: `+`, `-`, `*`, `div`, `mod`, the comparisons; on `bool`: `&&`, `\|\|`, `==>`, `<==>`, `!`; `==`, `if … then … else`, `∀` and `∃` over `int` | the `bv` operators: they stay function variables, so a goal that needs their meaning cannot be closed |
-| Other types and functions | kept abstract, as described under [A proof, step by step](#a-proof-step-by-step): sequences, maps, datatypes, `nat` | |
+| Statements | assignment, declarations with or without a value, `havoc`, `assume`, `assert`, `choose`, blocks, `if` and `if *`, `while`, `while *` and `for` with invariants, `exit` | an `exit` inside a branch or a loop that leaves an outer block; a function declared inside a body |
+| Procedures | `requires` and `ensures`, several results, global variables with `modifies` and `old`, a call of a procedure without a body | a call of a procedure with a body; a call of a procedure with `inout` parameters, so also of one that modifies a global; a call with a function or a datatype declared between callee and caller; a call of a procedure declared after its caller with an axiom declared between the two; a procedure with type parameters |
+| Operators lifted to Lean | on `int`: `+`, `-`, `*`, `div`, `mod`, the comparisons; on `bool`: `&&`, `\|\|`, `==>`, `<==>`, `!`; `==`, `if … then … else`, `∀` and `∃` over `int` | the `bv` operators: they stay function variables, so a goal that needs their meaning cannot be closed; `div` and `mod` by a divisor that is not known to be non-zero where the expression is read; a quantifier over `bool`, whose bound variable is not read as a `Bool`; a literal of type `real` |
+| Other types and functions | kept abstract, as described under [A proof, step by step](#a-proof-step-by-step): sequences, maps, datatypes, `nat` | an operator or a function applied to more than two arguments, so also a write to a map (`m[i] := v`); the laws of maps, sequences and datatypes, unless the program states them as axioms; the definition of a function with more than two parameters, with a large body or with a division by a parameter: it gives no hypothesis; `distinct` and `lemma` declarations: they give no hypothesis |
 
 `cover` is accepted and gives no goal: it is a reachability check, which a triple does not
 express. How to state it next to a triple is open.
 
 A statement without a rule stops the tactic with an error that names the statement.
-Nothing is proved vacuously.
+Nothing is proved vacuously. A condition the lifting does not read is left as a goal about the
+model, which cannot be closed.
 
 ## How it is built
 
