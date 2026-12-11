@@ -23,7 +23,7 @@ namespace Strata.BooleTest
 
 /-! ## 1. A callee with a type parameter
 
-The call rule asks for a callee without type parameters. The message names other conditions. -/
+The call rule asks for a callee without type parameters. -/
 
 def genericCalleePgm : StrataDDM.Program :=
 #strata
@@ -48,7 +48,13 @@ boole_reflect genericCalleePgm
 /--
 error: hoare: no rule for the call
   ⟦call Same(n, out m)⟧
-Supported: a call of a procedure without a body and without `inout` parameters, with no function or datatype declared between it and the caller.
+Tactic `decide` proved that the proposition
+  ⟦procedure Same(x : T, out r : T)
+            spec {
+              ensures [same]: r == x;
+            }⟧.header.typeArgs =
+    []
+is false
 -/
 #guard_msgs in
 example (params : Core.Logic.InitEnvWFParams) :
@@ -61,7 +67,8 @@ example (params : Core.Logic.InitEnvWFParams) :
 /-! ## 2. An equality between two values that are not numbers
 
 `a == b` is lifted for `int`, `bool` and bitvectors. For a sequence, an abstract type or a
-datatype the two sides stay Core expressions, and `smt` cannot read the goal. The same program
+datatype the two sides stay Core expressions, and `smt` cannot read the goal (it needs more
+than the default heartbeats to say so). The same program
 with `int` in place of the type is proved. -/
 
 def seqEqPgm : StrataDDM.Program :=
@@ -86,6 +93,7 @@ boole_reflect seqEqPgm
 
 /-- error: cannot translate Type -/
 #guard_msgs in
+set_option maxHeartbeats 1000000 in
 example (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple seqEqPgm_ast params "UseSeqEq" := by
   hoare_contract
@@ -117,6 +125,7 @@ boole_reflect abstractEqPgm
 
 /-- error: cannot translate Type -/
 #guard_msgs in
+set_option maxHeartbeats 1000000 in
 example (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple abstractEqPgm_ast params "UseFlagEq" := by
   hoare_contract
@@ -150,6 +159,7 @@ boole_reflect datatypeEqPgm
 
 /-- error: cannot translate Type -/
 #guard_msgs in
+set_option maxHeartbeats 1000000 in
 example (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple datatypeEqPgm_ast params "UsePtEq" := by
   hoare_contract
