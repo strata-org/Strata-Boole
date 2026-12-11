@@ -37,7 +37,7 @@ before you read the code as though it were the design.
 
 * **Rust is one front end, not the front end.** Python, C and C++, and Java are
   intended to reach Boole the same way.
-* **A program-level route is being explored** alongside this SMT-level one.
+* **There is a program-level route** alongside this SMT-level one.
   Rather than checking the SMT-LIB that comes out, it proves contracts against
   Core's Hoare logic, whose rules are theorems about Core's operational
   semantics, so the generator and encoder leave the trusted base. The program

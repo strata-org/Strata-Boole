@@ -146,6 +146,10 @@ declared type. Then, for every execution of the body from that state,
 An `assume` restricts both: an `assert` is asked only where the assumptions before it
 hold, and the `ensures` only for executions whose assumptions hold.
 
+A clause marked `free` is the exception. A `free ensures` is not part of the theorem: it is
+not checked on the body, and a call does not get it as a hypothesis. A `free requires` is
+asked at every call like any other `requires` (`boole_free.lean`).
+
 Execution means execution under Core's operational semantics, an inductive relation in
 Strata with one rule per construct. The theorem quantifies over it directly.
 
@@ -191,6 +195,10 @@ theorem sumTo_contract (params : Core.Logic.InitEnvWFParams) :
 
 `boole_prove sumPgm sumTo` does all of this in one command and names the theorem
 `sumPgm.sumTo_contract`. `boole_prove sumPgm sumTo with tac` closes the goals with `tac`.
+
+A program is reflected once, and `sumPgm_ast` stands next to `sumPgm` whichever file reflects
+it. So a program that several files prove things about is best reflected in the file that
+defines it: two files that each reflect an imported program cannot be imported together.
 
 For `sumTo`, lifting leaves five goals: `range` and `partial` for the invariants on loop
 entry, `step.range` and `step.partial` for the invariants after one iteration, and
@@ -342,7 +350,7 @@ builds and checks everything:
 | --- | --- |
 | `demo_pipeline.lean` | the tactics one at a time and then as one command, on small programs (`sumTo` among them), and a failing proof |
 | `dalek_lift.lean` | `sum_of_slice`, by `smt` and by hand |
-| `boole_*.lean` | one feature each, from Boole: calls, `exit`, functions, globals, `smt`, clauses without a label, reflection |
+| `boole_*.lean` | one feature each, from Boole: calls, `exit`, functions, globals, `smt`, `free` clauses, procedures without a body, the variables a loop writes, clauses without a label, the names of goals and hypotheses, reflection, several programs and their names, a program from an imported file, a private program, the display of a program inside goals |
 | `hoare_*_core.lean` | the tactics on Core programs: calls, a loop over a map, variables a loop does not write, locals, `havoc`, nondeterminism and `cover`, operators, quantifiers |
 | `hoare_max2.lean`, `hoare_lift_forall.lean` | a proof and a lifting done by hand against Strata's rules, without the tactics |
 | `generic_datatypes.lean` | a prototype of one generic model for all datatypes, with `nat` as the example |

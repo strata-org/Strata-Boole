@@ -10,7 +10,7 @@ import StrataBoole.HoareLogic.Pipeline
 
 A Boole procedure declared without a body is lowered to an abstract procedure: its contract is
 trusted, and a call of it is read through that contract. `Twice` calls `Inc` twice; the result of
-the first call is the argument of the second. `Inc` itself meets its contract by definition. -/
+the first call is the argument of the second. The contract of `Inc` itself is trusted. -/
 
 namespace Strata.BooleTest
 
