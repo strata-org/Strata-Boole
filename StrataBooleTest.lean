@@ -90,6 +90,7 @@ import StrataBooleTest.HoareLogic.boole_free
 import StrataBooleTest.HoareLogic.boole_loop_writes
 import StrataBooleTest.HoareLogic.boole_two_programs
 import StrataBooleTest.HoareLogic.boole_imported
+import StrataBooleTest.HoareLogic.boole_private
 import StrataBooleTest.HoareLogic.boole_display
 import StrataBooleTest.HoareLogic.dalek_lift
 import StrataBooleTest.HoareLogic.demo_pipeline
