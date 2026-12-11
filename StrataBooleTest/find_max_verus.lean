@@ -135,11 +135,11 @@ Obligation: assert_7_1958
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_witnessOccurs_requires_0_1174_4
+Obligation: $__callElimAssert_witnessOccurs_requires_0_1174_4
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_witnessOccurs_requires_1_1206_5
+Obligation: $__callElimAssert_witnessOccurs_requires_1_1206_5
 Property: assert
 Result: ✅ pass
 

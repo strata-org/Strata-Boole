@@ -118,39 +118,13 @@ spec
 /--
 info: [Strata.Core] Type checking succeeded.
 
-
-VCs:
-Label: inc_ensures_1_2613
-Property: assert
-Assumptions:
-inc_requires_0_2595: int.gt(z@1, 0)
-Obligation:
-true
-
-Label: callElimAssert_inc_requires_0_2595_6
-Property: assert
-Assumptions:
-main_caller_requires_2_2729: z@2 == 10
-main_caller_requires_3_2749: g@2 == 0
-Obligation:
-int.gt(z@2, 0)
-
-Label: main_caller_ensures_4_2768
-Property: assert
-Assumptions:
-main_caller_requires_2_2729: z@2 == 10
-main_caller_requires_3_2749: g@2 == 0
-$__callElimAssume_inc_ensures_1_2613_7: g@3 == int.add(int.add(g@2, 5), z@3)
-Obligation:
-g@3 == 15
-
 ---
 info:
 Obligation: inc_ensures_1_2613
 Property: assert
 Result: ✅ pass
 
-Obligation: callElimAssert_inc_requires_0_2595_6
+Obligation: $__callElimAssert_inc_requires_0_2595_6
 Property: assert
 Result: ✅ pass
 
@@ -158,7 +132,7 @@ Obligation: main_caller_ensures_4_2768
 Property: assert
 Result: ❓ unknown
 Model:
-(g@3, 5) (g@2, 0) (z@2, 10) (z@3, 0)
+(g@9, 5) (z@2, 10) (g@0, 0) (z@10, 0)
 -/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" callerPgm
