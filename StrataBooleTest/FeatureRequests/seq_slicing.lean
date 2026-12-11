@@ -166,8 +166,9 @@ example : Strata.smtVCsCorrectBoole seqSlicingSeed := by
   gen_smt_vcs_boole
   all_goals (try grind)
 
--- Selecting from an empty sequence fails its bounds obligation.
--- The result is unconstrained, so the ensures clause remains unknown.
+-- Shape test: Sequence.select on an empty sequence is out of bounds, and the
+-- bounds check reports it. The ensures clause is unknown: the result is
+-- unconstrained.
 private def seqOutOfBoundsSeed : StrataDDM.Program :=
 #strata
 program Boole;
@@ -186,7 +187,7 @@ Obligation: set_v_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ❌ fail
 
-Obligation: seq_oob_seed_ensures_0_4917
+Obligation: seq_oob_seed_ensures_0_4950
 Property: assert
 Result: ❓ unknown-/
 #guard_msgs in

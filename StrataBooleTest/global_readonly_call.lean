@@ -115,7 +115,8 @@ spec
 /-- info: Except.ok ["call inc(inout(g), inout(z), in(5))"] -/
 #guard_msgs in #eval callHelper callerPgm
 
-/-- info: [Strata.Core] Type checking succeeded.
+/--
+info: [Strata.Core] Type checking succeeded.
 
 ---
 info:
@@ -131,7 +132,8 @@ Obligation: main_caller_ensures_4_2768
 Property: assert
 Result: ❓ unknown
 Model:
-(g@9, 5) (z@2, 10) (g@0, 0) (z@10, 0)-/
+(g@9, 5) (z@2, 10) (g@0, 0) (z@10, 0)
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" callerPgm
 

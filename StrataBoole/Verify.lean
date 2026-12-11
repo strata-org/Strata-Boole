@@ -243,6 +243,7 @@ private def typeRange : Boole.Type → SourceRange
   | .int m => m
   | .real m => m
   | .string m => m
+  | .smtString m | .cpString m | .u16String m | .u8String m | .u32String m => m
   | .regex m => m
   | .bv m _ => m
   | .W1 m | .W8 m | .W16 m | .W32 m | .W64 m | .W128 m => m
@@ -266,7 +267,12 @@ private def toCoreMonoType (t : Boole.Type) : TranslateM Lambda.LMonoTy := do
   | .bool _ => return .bool
   | .int _ => return .int
   | .real _ => return .real
-  | .string _ => return .string
+  | .string _ | .smtString _ => return .string
+  -- The other carriers' string types, named as Core names them.
+  | .cpString _ => return .tcons "cpString" []
+  | .u16String _ => return .tcons "u16String" []
+  | .u8String _ => return .tcons "u8String" []
+  | .u32String _ => return .tcons "u32String" []
   | .bv _ (.W1 _)   => return .bitvec 1
   | .bv _ (.W8 _)   => return .bitvec 8
   | .bv _ (.W16 _)  => return .bitvec 16
@@ -1200,6 +1206,8 @@ private def toCoreSpec (m : SourceRange) (pname : String) (spec? : Option (Boole
   | none => return { preconditions := [], postconditions := [] }
   | some (.spec_mk _ ⟨_, elts⟩) =>
     toCoreSpecElts m pname elts
+  | some (.spec_separation_mk sm _ _) =>
+    throwAt sm s!"procedure '{pname}': `spec separation` is not supported in Boole"
 
 private def lowerPureFuncDef
     (m : SourceRange)
@@ -1262,6 +1270,9 @@ private def collectModifiesFromSpec
               f!"modifies variable '{vname}' in procedure '{pname}' not found in global variable declarations")
       | _ => pure ()
     return mods.reverse
+  | some (.spec_separation_mk sm _ _) =>
+    throw (Message.withRange ⟨⟨fileName⟩, sm⟩
+      f!"procedure '{pname}': `spec separation` is not supported in Boole")
 
 private def translateProcedureDecl
     (m : SourceRange) (n : String) (tys : List String)
@@ -1293,7 +1304,7 @@ private def translateProcedureDecl
   return [.proc {
     header := { name := mkIdent n, typeArgs := tys, inputs := allInputs, outputs := allOutputs }
     spec := spec
-    body := .structured body isOpaque
+    body := if body?.isSome then .structured body isOpaque else .abstract
   } .empty]
 
 private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List Core.Decl) := do
@@ -2105,7 +2116,7 @@ private def validateNatModel
   let groundAssumptionsHold := obligation.assumptions.all fun path =>
     path.all fun entry =>
       match entry with
-      | .assumption _ expr =>
+      | .assumption _ expr _ =>
         -- Only reject when evaluation definitively returns false.
         -- `none` (quantified, unsupported) is treated as unknown → accept.
         match evalExpr model defMap expr with

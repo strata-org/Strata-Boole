@@ -135,13 +135,13 @@ generator and the SMT encoding are trusted translations, and what gets checked
 is the SMT-LIB they produce: the solver route trusts cvc5 to check it, the Lean
 route the kernel and the lifting of SMT terms to Lean.
 
-A program-level route is being worked out on the `feat/hoare-logic` branch. A
+The program-level route is the Hoare route (`StrataBoole/HoareLogic/`). A
 Boole program's contract is proved, through its lowering to Core, against
 Core's Hoare logic (`Strata/Languages/Core/Logic/`), whose rules are theorems
-about Core's operational semantics. A tactic applies the rules and lifts what
-is left to goals over Lean values, so the generator and the encoding leave the
-trusted base. The plan and its status are in `docs/HoareLogic.md` on that
-branch.
+about Core's operational semantics. Tactics apply the rules and lift what is
+left to goals over Lean values, so the generator and the encoding leave the
+trusted base. `docs/HoareLogic.md` describes the route, what it covers and
+what it trusts.
 
 ### Boole vs. Core Syntax
 
