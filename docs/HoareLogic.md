@@ -352,6 +352,7 @@ builds and checks everything:
 | `dalek_lift.lean` | `sum_of_slice`, by `smt` and by hand |
 | `boole_*.lean` | one feature each, from Boole: calls, `exit`, functions, globals, `smt`, `free` clauses, procedures without a body, the variables a loop writes, clauses without a label, the names of goals and hypotheses, reflection, several programs and their names, a program from an imported file, a private program, the display of a program inside goals |
 | `hoare_*_core.lean` | the tactics on Core programs: calls, a loop over a map, variables a loop does not write, locals, `havoc`, nondeterminism and `cover`, operators, quantifiers |
+| `hoare_single_rules.lean` | a contract opened by hand, then one rule at a time: `hoare_block`, `hoare_ite`, `hoare_loop`, `hoare_call`, and `hoare_wp` for the rest |
 | `hoare_max2.lean`, `hoare_lift_forall.lean` | a proof and a lifting done by hand against Strata's rules, without the tactics |
 | `generic_datatypes.lean` | a prototype of one generic model for all datatypes, with `nat` as the example |
 
