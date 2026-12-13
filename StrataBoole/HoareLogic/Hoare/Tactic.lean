@@ -810,13 +810,15 @@ macro_rules
          Strata.Hoare.Denote.denote_bvar_zero_int, Strata.Hoare.Denote.denote_bvar_succ_int,
          Strata.Hoare.Denote.denote_forall_int, Strata.Hoare.Denote.denote_exists_int,
          Strata.Hoare.Denote.denote_op0, Strata.Hoare.Denote.denote_op1,
-         Strata.Hoare.Denote.denote_op2, Strata.Hoare.Denote.denote_var_sort,
+         Strata.Hoare.Denote.denote_op2, Strata.Hoare.Denote.denote_opN,
+         Strata.Hoare.Denote.denote_var_sort,
          Strata.Hoare.Denote.denote_eq_sort, Strata.Hoare.Denote.denote_ite_sort,
          Strata.Hoare.Denote.denote_bvar_zero, Strata.Hoare.Denote.denote_bvar_succ,
          Strata.Hoare.Denote.denote_forall_sort, Strata.Hoare.Denote.denote_exists_sort,
          Strata.Hoare.Denote.denote_param_self, Strata.Hoare.Denote.denote_param_next,
          Strata.Hoare.Denote.arg_int, Strata.Hoare.Denote.arg_bool,
          Strata.Hoare.Denote.toInt_ofInt, Strata.Hoare.Denote.toBool_ofBool,
+         Strata.Hoare.Denote.eqSort_eq_true, Strata.Hoare.Denote.eqSort_eq_false,
          Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,
          Strata.Hoare.Eval.not_decide_eq,
          Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
@@ -826,12 +828,16 @@ macro_rules
          Strata.Hoare.Eval.eq_false_or_eq_imp,
          true_or, or_true, true_and, and_true] $[$loc:location]?)
 
-/-- An expression without the marks `Denote.arg`. -/
+/-- An expression without the marks `Denote.arg`, and with a function applied to its last
+operand (`Denote.applyLast`) as a plain application. -/
 partial def dropMarks (e : Expr) : Expr :=
   e.replace fun t =>
-    if t.isAppOfArity ``Strata.Hoare.Denote.arg 4 then some (dropMarks t.appArg!) else none
+    if t.isAppOfArity ``Strata.Hoare.Denote.arg 4 then some (dropMarks t.appArg!)
+    else if t.isAppOfArity ``Strata.Hoare.Denote.applyLast 6 then
+      some (mkApp (dropMarks t.appFn!.appArg!) (dropMarks t.appArg!))
+    else none
 
-/-- Drop the marks `Denote.arg` from the goal or from the hypotheses at the location, wherever
+/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location, wherever
 they are in the term: an instance argument, which `simp` does not visit, may hold one. -/
 elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
   let loc := match loc with
@@ -850,12 +856,14 @@ elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
       if ty' != ty then replaceMainGoal [← g.replaceTargetDefEq ty'])
     (fun _ => pure ())
 
-/-- `hoare_denote_core`, then the marks on the operands are dropped. -/
+/-- `hoare_denote_core`, then the marks on the operands are dropped, an equality at another type
+is `decide (x = y)` again and an operator stands before all its operands. -/
 syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
       (hoare_denote_core $[$loc:location]?
-       try hoare_unmark $[$loc:location]?))
+       try hoare_unmark $[$loc:location]?
+       try simp only [Strata.Hoare.Denote.eqSort_def] $[$loc:location]?))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
 not built in, or a variable of a type other than `int` and `bool`. -/
