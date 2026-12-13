@@ -818,7 +818,6 @@ macro_rules
          Strata.Hoare.Denote.denote_param_self, Strata.Hoare.Denote.denote_param_next,
          Strata.Hoare.Denote.arg_int, Strata.Hoare.Denote.arg_bool,
          Strata.Hoare.Denote.toInt_ofInt, Strata.Hoare.Denote.toBool_ofBool,
-         Strata.Hoare.Denote.eqSort_eq_true, Strata.Hoare.Denote.eqSort_eq_false,
          Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,
          Strata.Hoare.Eval.not_decide_eq,
          Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
@@ -837,9 +836,21 @@ partial def dropMarks (e : Expr) : Expr :=
       some (mkApp (dropMarks t.appFn!.appArg!) (dropMarks t.appArg!))
     else none
 
-/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location, wherever
-they are in the term: an instance argument, which `simp` does not visit, may hold one. -/
-elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
+/-- An expression with each equality at another type (`Denote.eqSort`) as `decide (x = y)`. -/
+partial def unfoldEqSort (e : Expr) : Expr :=
+  e.replace fun t =>
+    if t.isAppOfArity ``Strata.Hoare.Denote.eqSort 3 then
+      let eq := mkApp3 (mkConst ``Eq [Level.one]) (unfoldEqSort (t.getArg! 0))
+        (unfoldEqSort (t.getArg! 1)) (unfoldEqSort (t.getArg! 2))
+      some (mkApp2 (mkConst ``Decidable.decide) eq (mkApp (mkConst ``Classical.propDecidable) eq))
+    else none
+
+/-- Replace the goal, or the hypotheses at the location, by their image under `f`, which gives a
+definitionally equal term. The whole term is replaced, also an instance argument, which `simp`
+does not visit. Returns whether anything changed. -/
+def replaceAt (f : Expr → Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
+    TacticM Bool := do
+  let changed ← IO.mkRef false
   let loc := match loc with
     | some l => expandLocation l
     | none => Location.targets #[] true
@@ -847,23 +858,45 @@ elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
     (fun fv => do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.withContext fv.getType)
-      let ty' := dropMarks ty
-      if ty' != ty then replaceMainGoal [← g.replaceLocalDeclDefEq fv ty'])
+      let ty' := f ty
+      if ty' != ty then
+        replaceMainGoal [← g.replaceLocalDeclDefEq fv ty']
+        changed.set true)
     (do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.getType)
-      let ty' := dropMarks ty
-      if ty' != ty then replaceMainGoal [← g.replaceTargetDefEq ty'])
+      let ty' := f ty
+      if ty' != ty then
+        replaceMainGoal [← g.replaceTargetDefEq ty']
+        changed.set true)
     (fun _ => pure ())
+  changed.get
 
-/-- `hoare_denote_core`, then the marks on the operands are dropped, an equality at another type
-is `decide (x = y)` again and an operator stands before all its operands. -/
+/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location. -/
+elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
+  discard <| replaceAt dropMarks loc
+
+/-- Write each equality at another type as `decide (x = y)`, in the goal or in the hypotheses at
+the location. Fails if there is none. -/
+elab "hoare_eq_sort" loc:(Lean.Parser.Tactic.location)? : tactic => do
+  unless ← replaceAt unfoldEqSort loc do
+    throwError "hoare: no equality at another type"
+
+/-- `hoare_denote_core`, then the marks on the operands are dropped and an operator stands before
+all its operands. An equality at another type is `decide (x = y)` again, and is then read as
+the proposition `x = y` where it stands as a condition, a guard or an operand of a connective. -/
 syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
       (hoare_denote_core $[$loc:location]?
        try hoare_unmark $[$loc:location]?
-       try simp only [Strata.Hoare.Denote.eqSort_def] $[$loc:location]?))
+       try (hoare_eq_sort $[$loc:location]?
+            try simp only [Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,
+              Strata.Hoare.Eval.not_decide_eq,
+              Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
+              Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false',
+              decide_eq_true_eq, decide_eq_false_iff_not, decide_eq_decide, Bool.cond_decide,
+              Bool.decide_eq_true, Bool.decide_eq_false, Classical.not_not] $[$loc:location]?)))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
 not built in, or a variable of a type other than `int` and `bool`. -/

@@ -664,17 +664,12 @@ theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : C
 open Classical in
 /-- Whether two values of a type other than `int` and `bool` are equal. It has a name of its
 own while a condition is read: to rewrite an operand under `decide (x = y)`, `simp` asks for a
-`Decidable` instance of the equality it rewrites to, and an arbitrary type has none. Once the
-operands are read it is unfolded (`eqSort_def`). -/
+`Decidable` instance of the equality it rewrites to, and an arbitrary type has none. So it is
+also not read as the proposition `x = y` before the operands are read. Once they are, it is
+`decide (x = y)` again. -/
 @[expose] noncomputable def eqSort {α : Type} (x y : α) : Bool := decide (x = y)
 
-open Classical in
-theorem eqSort_def {α : Type} (x y : α) : eqSort x y = decide (x = y) := rfl
-
 theorem eqSort_eq_true {α : Type} (x y : α) : (eqSort x y = true) = (x = y) := by
-  simp [eqSort]
-
-theorem eqSort_eq_false {α : Type} (x y : α) : (eqSort x y = false) = ¬ (x = y) := by
   simp [eqSort]
 
 /-- Equality of two operands at a type other than `int` and `bool`. -/
