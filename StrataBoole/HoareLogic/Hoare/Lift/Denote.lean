@@ -625,6 +625,33 @@ theorem denote_op2 {name : String} {a b c : LMonoTy} {e₁ e₂ : Expression.Exp
           (arg (LExpr.denote tc op fv vt bv e₁ a h₁)) (arg (LExpr.denote tc op fv vt bv e₂ b h₂)) :=
   denote_app2 fv vt bv h₁ h₂ h
 
+/-- Whether the operator at the head of an application is one that is not built in. -/
+@[expose] def headNotBuiltin : Expression.Expr → Bool
+  | .op _ o _ => !builtinOps.contains o.name
+  | .app _ f _ => headNotBuiltin f
+  | _ => false
+
+/-- A function applied to its last operand. It has a name of its own while a condition is read,
+so that the function is an argument `simp` reads; once it is read the application is plain
+again. -/
+@[expose] def applyLast {tc : TyConstrInterp} {vt : TyVarVal} {a c : LMonoTy}
+    (f : TyDenote tc vt a → TyDenote tc vt c) (x : TyDenote tc vt a) : TyDenote tc vt c := f x
+
+/-- An operator that is not built in, at three operands or more: what it denotes at all operands
+but the last, applied to the last. The first operands are read by this lemma again, or by
+`denote_op2` once two are left. The type of the last operand is found with the typing of the
+others. -/
+theorem denote_opN {a c : LMonoTy} {f e₁ e₂ e₃ : Expression.Expr}
+    (_hhead : headNotBuiltin f = true)
+    (hf : LExpr.HasTypeA Δ (.app m' (.app m'' f e₁) e₂) (tArrow a c))
+    (h₃ : LExpr.HasTypeA Δ e₃ a)
+    (h : LExpr.HasTypeA Δ (.app m (.app m' (.app m'' f e₁) e₂) e₃) c) :
+    LExpr.denote tc op fv vt bv (.app m (.app m' (.app m'' f e₁) e₂) e₃) c h
+      = applyLast (a := a) (c := c)
+          (LExpr.denote tc op fv vt bv (.app m' (.app m'' f e₁) e₂) (tArrow a c) hf)
+          (arg (LExpr.denote tc op fv vt bv e₃ a h₃)) :=
+  Lambda.denote_app bv hf h₃ h
+
 /-- A variable of any type, read from a store that binds it to a value of that type. -/
 theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
     {T : LMonoTy} {a : TyDenote tc vt T} (_hT : T ≠ tInt ∧ T ≠ tBool)
@@ -635,14 +662,24 @@ theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : C
   denote_fvar_sort vt bv hx h
 
 open Classical in
+/-- Whether two values of a type other than `int` and `bool` are equal. It has a name of its
+own while a condition is read: to rewrite an operand under `decide (x = y)`, `simp` asks for a
+`Decidable` instance of the equality it rewrites to, and an arbitrary type has none. So it is
+also not read as the proposition `x = y` before the operands are read. Once they are, it is
+`decide (x = y)` again. -/
+@[expose] noncomputable def eqSort {α : Type} (x y : α) : Bool := decide (x = y)
+
+theorem eqSort_eq_true {α : Type} (x y : α) : (eqSort x y = true) = (x = y) := by
+  simp [eqSort]
+
 /-- Equality of two operands at a type other than `int` and `bool`. -/
 theorem denote_eq_sort {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e₁ τ) (h₂ : LExpr.HasTypeA Δ e₂ τ) (_hτ : τ ≠ tInt ∧ τ ≠ tBool)
     (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) tBool) :
     toBool (LExpr.denote tc op fv vt bv (.eq m e₁ e₂) tBool h)
-      = decide (arg (LExpr.denote tc op fv vt bv e₁ τ h₁)
-        = arg (LExpr.denote tc op fv vt bv e₂ τ h₂)) := by
-  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+      = eqSort (arg (LExpr.denote tc op fv vt bv e₁ τ h₁))
+        (arg (LExpr.denote tc op fv vt bv e₂ τ h₂)) := by
+  rw [Bool.eq_iff_iff, eqSort_eq_true]
   exact denote_eq_iff fv vt bv h₁ h₂ h
 
 /-- A conditional expression at a type other than `int` and `bool`. -/

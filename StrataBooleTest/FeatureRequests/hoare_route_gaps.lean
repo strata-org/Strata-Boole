@@ -14,9 +14,11 @@ executable functions of a Rust crate (curve25519-dalek, translated from Verus) r
 messages are pinned as they are today, so a fix shows up as a changed test.
 
 1. A call of a procedure with a type parameter has no rule.
-2. An equality between two values of a sequence, an abstract type or a datatype is not lifted.
-3. A conditional of type `bool` in a contract reaches `smt` in a form it cannot read.
-4. `Sequence.select` on a sequence that is a field of a parametric datatype does not type check.
+2. A conditional of type `bool` in a contract reaches `smt` in a form it cannot read.
+3. `Sequence.select` on a sequence that is a field of a parametric datatype does not type check.
+4. A function given as an argument (`fun x : int => e`) is not lifted.
+5. In a program without a function or an abstract type, a bit-vector variable keeps a type
+   that `smt` cannot read.
 -/
 
 namespace Strata.BooleTest
@@ -64,137 +66,7 @@ example (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals smt [*]
 
-/-! ## 2. An equality between two values that are not numbers
-
-`a == b` is lifted for `int`, `bool` and bitvectors. For a sequence, an abstract type or a
-datatype the two sides stay Core expressions, and `smt` cannot read the goal (it needs more
-than the default heartbeats to say so). The same program
-with `int` in place of the type is proved. -/
-
-def seqEqPgm : StrataDDM.Program :=
-#strata
-program Boole;
-
-procedure SeqEq (a : Sequence (bv W8), b : Sequence (bv W8)) returns (c : bool)
-spec {
-  ensures [eq]: c == (a == b);
-};
-
-procedure UseSeqEq (a : Sequence (bv W8), b : Sequence (bv W8)) returns (r : bool)
-spec {
-  ensures [res]: r == (a == b);
-}
-{
-  call r := SeqEq(a, b);
-};
-#end
-
-boole_reflect seqEqPgm
-
-/-- error: cannot translate Type -/
-#guard_msgs in
-set_option maxHeartbeats 1000000 in
-example (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple seqEqPgm_ast params "UseSeqEq" := by
-  hoare_contract
-  all_goals hoare_vcs
-  all_goals hoare_lift
-  all_goals smt [*]
-
-def abstractEqPgm : StrataDDM.Program :=
-#strata
-program Boole;
-
-type Flag;
-
-procedure FlagEq (a : Flag, b : Flag) returns (c : bool)
-spec {
-  ensures [eq]: c == (a == b);
-};
-
-procedure UseFlagEq (a : Flag, b : Flag) returns (r : bool)
-spec {
-  ensures [res]: r == (a == b);
-}
-{
-  call r := FlagEq(a, b);
-};
-#end
-
-boole_reflect abstractEqPgm
-
-/-- error: cannot translate Type -/
-#guard_msgs in
-set_option maxHeartbeats 1000000 in
-example (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple abstractEqPgm_ast params "UseFlagEq" := by
-  hoare_contract
-  all_goals hoare_vcs
-  all_goals hoare_lift
-  all_goals smt [*]
-
-def datatypeEqPgm : StrataDDM.Program :=
-#strata
-program Boole;
-
-datatype Pt {
-  Pt_ctor(x : int, y : int)
-};
-
-procedure PtEq (a : Pt, b : Pt) returns (c : bool)
-spec {
-  ensures [eq]: c == (a == b);
-};
-
-procedure UsePtEq (a : Pt, b : Pt) returns (r : bool)
-spec {
-  ensures [res]: r == (a == b);
-}
-{
-  call r := PtEq(a, b);
-};
-#end
-
-boole_reflect datatypeEqPgm
-
-/-- error: cannot translate Type -/
-#guard_msgs in
-set_option maxHeartbeats 1000000 in
-example (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple datatypeEqPgm_ast params "UsePtEq" := by
-  hoare_contract
-  all_goals hoare_vcs
-  all_goals hoare_lift
-  all_goals smt [*]
-
-def intEqPgm : StrataDDM.Program :=
-#strata
-program Boole;
-
-procedure IntEq (a : int, b : int) returns (c : bool)
-spec {
-  ensures [eq]: c == (a == b);
-};
-
-procedure UseIntEq (a : int, b : int) returns (r : bool)
-spec {
-  ensures [res]: r == (a == b);
-}
-{
-  call r := IntEq(a, b);
-};
-#end
-
-boole_reflect intEqPgm
-
-example (params : Core.Logic.InitEnvWFParams) :
-    Core.Logic.Hoare.Procedure.contractTriple intEqPgm_ast params "UseIntEq" := by
-  hoare_contract
-  all_goals hoare_vcs
-  all_goals hoare_lift
-  all_goals smt [*]
-
-/-! ## 3. A conditional of type `bool`
+/-! ## 2. A conditional of type `bool`
 
 The lifted goal is `(bif r then true else false) = true`, which is true by the precondition.
 `smt` stops with an internal error on a `bool`-valued conditional. -/
@@ -224,7 +96,7 @@ example (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals smt [*]
 
-/-! ## 4. `Sequence.select` on a field of a parametric datatype
+/-! ## 3. `Sequence.select` on a field of a parametric datatype
 
 This one is rejected before the route starts, by the type check of the DDM: the type of the
 selected element is not inferred when the sequence is what a selector of a parametric datatype
@@ -253,5 +125,80 @@ spec {
 {
 };
 #end
+
+/-! ## 4. A function as an argument
+
+The argument `fun i : int => 0` stays a Core expression in the lifted goal, which `smt` then
+stops on with an internal error. -/
+
+def lambdaArgPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+function build (n : int, f : int -> int) : Sequence int;
+
+procedure Zeros (s : Sequence int) returns (r : Sequence int)
+spec {
+  requires [given]: s == build(3, fun i : int => 0);
+  ensures [res]: r == build(3, fun i : int => 0);
+}
+{
+  r := s;
+};
+#end
+
+boole_reflect lambdaArgPgm
+
+/-- error: incorrect number of universe levels Imperative.SemanticStore -/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple lambdaArgPgm_ast params "Zeros" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals smt [*]
+
+/-! ## 5. A bit-vector variable in a program without a function or an abstract type
+
+The goal is lifted, `x = y → y = x`, but it is not generalized over the model when the program
+has nothing to generalize over, and then `x` and `y` keep the type `⟦bv8⟧ᵛ` instead of
+`BitVec 8`. With a function in the program the same goal is proved
+(`HoareLogic/boole_equality.lean`). -/
+
+def bvVarPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure Sym (x : bv W8, y : bv W8) returns (r : int)
+spec {
+  requires [given]: x == y;
+  ensures [res]: y == x;
+}
+{
+  r := 0;
+};
+#end
+
+boole_reflect bvVarPgm
+
+/--
+error: cannot translate Type
+---
+trace: case res
+F✝ : Core.Expression.Factory
+x y : ⟦bv8⟧ᵛ
+hgiven : x = y
+⊢ y = x
+-/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvVarPgm_ast params "Sym" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  trace_state
+  all_goals smt [*]
 
 end Strata.BooleTest
