@@ -302,11 +302,11 @@ private def bindingName : BooleDDM.Binding SourceRange → String
   | .mkBinding _ ⟨_, n⟩ _ | .outBinding _ ⟨_, n⟩ _
   | .inoutBinding _ ⟨_, n⟩ _ | .casesBinding _ ⟨_, n⟩ _ => n
 
-private def hasOutOrInoutBinding (bs : BooleDDM.Bindings SourceRange) : Option (String × String) :=
+/-- The first `inout` parameter, if any. -/
+private def inoutBinding? (bs : BooleDDM.Bindings SourceRange) : Option String :=
   (bindingsToList bs).findSome? fun b =>
     match b with
-    | .outBinding _ ⟨_, n⟩ _ => some (n, "out")
-    | .inoutBinding _ ⟨_, n⟩ _ => some (n, "inout")
+    | .inoutBinding _ ⟨_, n⟩ _ => some n
     | _ => none
 
 private def toCoreBind (b : BooleDDM.Bind SourceRange) : TranslateM (Core.Expression.Ident × Core.Expression.Ty) := do
@@ -849,6 +849,40 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       | .real_ge _ => Core.realGeOp
       | .real_gt _ => Core.realGtOp
     return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  -- Core's prefix integer operators (`int.le(a, b)`, ...), read as Core reads them,
+  -- so that a program printed by Core reads as Boole.
+  | .unaryArithInt _ (.int_neg _) a =>
+    return .app booleLoc Core.intNegOp (← toCoreExpr a)
+  | .binaryArithBasicInt _ f a b =>
+    let op := match f with
+      | .int_add _ => Core.intAddOp
+      | .int_sub _ => Core.intSubOp
+      | .int_mul _ => Core.intMulOp
+    return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .binaryArithDivModInt _ f a b =>
+    let op := match f with
+      | .int_div _ => Core.intDivOp
+      | .int_mod _ => Core.intModOp
+    return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .binarySafeInt _ f a b =>
+    let op := match f with
+      | .int_safeDiv _ => Core.intSafeDivOp
+      | .int_safeMod _ => Core.intSafeModOp
+    return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .binaryTruncInt _ f a b =>
+    let op := match f with
+      | .int_divT _ => Core.intDivTOp
+      | .int_modT _ => Core.intModTOp
+      | .int_safeDivT _ => Core.intSafeDivTOp
+      | .int_safeModT _ => Core.intSafeModTOp
+    return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .binaryCmpBaseInt _ f a b =>
+    let op := match f with
+      | .int_le _ => Core.intLeOp
+      | .int_lt _ => Core.intLtOp
+      | .int_ge _ => Core.intGeOp
+      | .int_gt _ => Core.intGtOp
+    return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
@@ -1048,21 +1082,17 @@ private def toCoreStmt (s : BooleDDM.Statement SourceRange) : TranslateM Core.St
     let userOut := (lhs.toList.map (mkIdent ·.val)).map Imperative.CallArg.outArg
     return Core.Statement.call n none (globalsPrefix ++ userIn ++ userOut) (← toCoreMetaData m)
   | .call_statement m _ ⟨_, n⟩ ⟨_, callArgs⟩ => do
-    -- Reject Core-only out/inout call argument syntax in Boole.
-    -- Boole uses `call lhs := f(args)` for calls with outputs.
-    for ca in callArgs.toList do
+    -- Core's form: `call f(a, out b)` is the call `call b := f(a)`. An `inout`
+    -- argument is rejected, as the globals a procedure modifies are passed
+    -- `inout` by `constructProcArgsPrefix`.
+    let globalsPrefix ← constructProcArgsPrefix n
+    let userArgs ← callArgs.toList.mapM fun ca =>
       match ca with
-      | .callArgOut _ ⟨_, v⟩ =>
-        throwAt m s!"'out' argument '{v}' in call to '{n}' is not supported in Boole. Use 'call {v} := {n}(...)' syntax instead."
+      | .callArgExpr _ e => return Imperative.CallArg.inArg (← toCoreExpr e)
+      | .callArgOut _ ⟨_, v⟩ => return Imperative.CallArg.outArg (mkIdent v)
       | .callArgInout _ ⟨_, v⟩ =>
         throwAt m s!"'inout' argument '{v}' in call to '{n}' is not supported in Boole. Use 'modifies' clauses for mutable globals instead."
-      | _ => pure ()
-    let globalsPrefix ← constructProcArgsPrefix n
-    let userIn ← callArgs.toList.filterMapM fun ca =>
-      match ca with
-      | .callArgExpr _ e => return some (Imperative.CallArg.inArg (← toCoreExpr e))
-      | _ => return none  -- unreachable: out/inout rejected above
-    return Core.Statement.call n none (globalsPrefix ++ userIn) (← toCoreMetaData m)
+    return Core.Statement.call n none (globalsPrefix ++ userArgs) (← toCoreMetaData m)
   | .block_statement m _ ⟨_, l⟩ b =>
     return .block l (← withBVars [] (toCoreBlock b)) (← toCoreMetaData m)
   | .exit_statement m _ ⟨_, l⟩ =>
@@ -1281,22 +1311,24 @@ private def translateProcedureDecl
     (spec? : Option (BooleDDM.Spec SourceRange))
     (body? : Option (BooleDDM.Block SourceRange))
     (isOpaque : Bool := false)
+    (scope : Option (List String) := none)
     : TranslateM (List Core.Decl) := do
   let (modifiesTyped, readOnlyGlobals) ← getGlobalParamPrefix n
   let allInputs := modifiesTyped ++ readOnlyGlobals ++ inputs
   let allOutputs := modifiesTyped ++ outputs
   -- Only user-declared names need bvar scoping; globals are resolved as fvars.
-  let inputNames := inputs.map (·.fst.name)
-  let outputNames := outputs.map (·.fst.name)
+  -- `scope` is the order the parameters are bound in, when it is not the
+  -- inputs followed by the outputs.
+  let paramNames := scope.getD (inputs.map (·.fst.name) ++ outputs.map (·.fst.name))
   -- Set inout names so `old` is only applied to modifies-converted parameters.
   let inoutNames := modifiesTyped.map (·.fst.name)
   let savedInoutNames := (← get).currentInoutNames
   modify fun s => { s with currentInoutNames := inoutNames }
-  let spec ← withBVars (inputNames ++ outputNames) (toCoreSpec m n spec?)
+  let spec ← withBVars paramNames (toCoreSpec m n spec?)
   -- Wrap body in a labeled block so `exit procName;` implements early return.
   let bodyStmts ← match body? with
     | none => pure []
-    | some b => withBVars (inputNames ++ outputNames) (toCoreBlock b)
+    | some b => withBVars paramNames (toCoreBlock b)
   modify fun s => { s with currentInoutNames := savedInoutNames }
   let body : List Core.Statement := match bodyStmts with
     | [] => []
@@ -1319,13 +1351,23 @@ private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List 
         | some os => (monoDeclListToList os).mapM toCoreMonoBind
       translateProcedureDecl m n tys inputs outputs specAnn.val bodyAnn.val
   | .command_procedure m _ nameAnn targsAnn ins specAnn opqAnn bodyAnn =>
+    -- Core's form: an `out` parameter is an output, as one declared with
+    -- `returns`. An `inout` parameter is rejected, as the globals a procedure
+    -- modifies are its `inout` parameters (`getGlobalParamPrefix`).
     let n := nameAnn.val
-    if let some (param, kind) := hasOutOrInoutBinding ins then
-      throwAt m s!"Boole procedure '{n}': '{kind}' modifier on parameter '{param}' is not supported. Use 'returns' syntax instead, e.g. 'procedure {n}(...) returns ({param} : T)'."
+    if let some param := inoutBinding? ins then
+      throwAt m s!"Boole procedure '{n}': 'inout' modifier on parameter '{param}' is not supported. Use 'modifies' clauses for mutable globals instead."
     let tys := match targsAnn.val with | none => [] | some ts => typeArgsToList ts
     withTypeBVars tys do
-      let inputs ← (bindingsToList ins).mapM toCoreBinding
-      translateProcedureDecl m n tys inputs [] specAnn.val bodyAnn.val opqAnn.val.isSome
+      let bs := bindingsToList ins
+      let isOut := fun (b : BooleDDM.Binding SourceRange) => match b with
+        | .outBinding .. => true
+        | _ => false
+      let inputs ← (bs.filter (!isOut ·)).mapM toCoreBinding
+      let outputs ← (bs.filter isOut).mapM toCoreBinding
+      -- The body refers to the parameters in the order they are declared.
+      translateProcedureDecl m n tys inputs outputs specAnn.val bodyAnn.val opqAnn.val.isSome
+        (scope := bs.map bindingName)
   | .command_cfg_procedure m _ nameAnn _ _ _ _ _ =>
     throwAt m s!"Boole procedure '{nameAnn.val}': CFG-form procedure bodies (`cfg ENTRY \{ ... }`) are not supported in Boole; use a structured body."
   | .command_typedecl _ _ ⟨_, n⟩ ⟨_, args?⟩ =>

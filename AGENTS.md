@@ -122,7 +122,7 @@ lake build StrataBooleTest.demo
 
 ## Pitfalls
 
-- **Do not use Core's `out`/`inout` call argument syntax in Boole programs.** Boole's calling convention separates inputs (positional args) from outputs (returns declarations consumed by call lhs := f(args)). The `out` qualifier is unnecessary because the translator already emits `Core.CallArg.outArg` from each call's LHS, and `inout` would conflict with the implicit global-variable prefix added by `constructProcArgsPrefix` based on `modifies` clauses. So both exist at the Core level but are generated implicitly from Boole syntax.
+- **Core's `out` forms are accepted, `inout` is not.** Boole's own calling convention is `returns (...)` and `call lhs := f(args)`. Core's forms `procedure f(x : int, out y : int)` and `call f(a, out b)` are read as Core reads them, so that a program printed by Core is a Boole program (`StrataBooleTest/core_forms.lean`), as are Core's prefix integer operators (`int.add`, `int.le`, ...). `inout` parameters and arguments are rejected: they would conflict with the implicit global-variable prefix added by `getGlobalParamPrefix` and `constructProcArgsPrefix` based on `modifies` clauses.
 - **The `#strata_gen` macro in `Boole.lean` is expensive** (`maxHeartbeats 400000`). Avoid unnecessary rebuilds of this file.
 - **Grammar changes regenerate the AST.** After modifying `Grammar.lean`, all downstream files (`Boole.lean`, `Verify.lean`, tests) may need updates to match new/changed constructors.
 - **`old(x)` only applies to inout parameters.** For other variables, `old x = x`. This is handled by `oldifyExpr` checking against `currentInoutNames`.

@@ -13,8 +13,10 @@ Boole supports two procedure syntaxes:
 - `procedure f(...) returns (...) spec { ... } { ... };`  (boole_procedure)
 - `procedure f(...)             spec { ... } { ... };`  (command_procedure, no returns)
 
-The `out`/`inout` parameter modifiers are Core-only syntax and must be rejected
-when they appear in Boole programs (which parse as `command_procedure`).
+Core's form `procedure f(x : int, out y : int)` parses as `command_procedure`;
+an `out` parameter is an output, as one declared with `returns`. The `inout`
+modifier is rejected: the globals a procedure modifies are its `inout`
+parameters.
 -/
 
 open Strata
@@ -73,22 +75,22 @@ spec { modifies g; ensures g == x; }
 /-- info: Except.ok ["baz(in: [g, x], out: [g])"] -/
 #guard_msgs in #eval helper withoutReturns
 
-/-! ## Rejected: `out` modifier in Boole procedure (Core-only syntax) -/
+/-! ## Accepted: `out` modifier (Core's form), an output as with `returns` -/
 
 private def withOut :=
 #strata
 program Boole;
-procedure bad(x : int, out y : int)
-spec { ensures y == x; }
+var g : int;
+procedure good(x : int, out y : int)
+spec { modifies g; ensures y == x; }
 { y := x; };
 #end
 
+/-- info: Except.ok ["good(in: [g, x], out: [g, y])"] -/
+#guard_msgs in #eval helper withOut
+
 private def containsSubstr (haystack needle : String) : Bool :=
   (haystack.splitOn needle).length > 1
-
-#guard match helper withOut with
-  | .error e => containsSubstr e "'out' modifier on parameter 'y' is not supported"
-  | .ok _ => false
 
 /-! ## Rejected: `inout` modifier in Boole procedure (Core-only syntax) -/
 
@@ -136,7 +138,7 @@ procedure bar() returns ()
 /-- info: Except.ok ["foo(in: [x], out: [y])", "bar(in: [], out: [])"] -/
 #guard_msgs in #eval helper lhsCall
 
-/-! ### Rejected: `call f(out x)` — Core-only syntax -/
+/-! ### Accepted: `call f(args, out x)`, Core's form of `call x := f(args)` -/
 
 private def callWithOut :=
 #strata
@@ -149,9 +151,8 @@ procedure bar() returns ()
   call foo(1, out z); };
 #end
 
-#guard match helper callWithOut with
-  | .error e => containsSubstr e "'out' argument 'z' in call to 'foo' is not supported in Boole"
-  | .ok _ => false
+/-- info: Except.ok ["foo(in: [x], out: [y])", "bar(in: [], out: [])"] -/
+#guard_msgs in #eval helper callWithOut
 
 /-! ### Rejected: `call f(inout x)` — Core-only syntax -/
 

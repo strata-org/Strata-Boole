@@ -154,6 +154,11 @@ what it trusts.
 | `for i := 0 to n` | `init i; while(i <= n) { ...; i := i + 1 }` |
 | `∀ x:int . P` | `forall x:int :: P` |
 
+Core's own forms are read as well: `out` parameters, `call f(x, out y)` and the prefix
+integer operators (`int.add`, `int.le`, ...). A program printed by Core is therefore a Boole
+program under the header `program Boole;`. `inout` parameters and arguments are not
+accepted: the globals a procedure modifies take that role.
+
 ### Maps (Arrays)
 
 Boole uses `Map` types with select/store syntax:

@@ -10,6 +10,7 @@ import StrataBooleTest.cast_all_directions
 import StrataBooleTest.cast_expr
 import StrataBooleTest.cast_nested
 import StrataBooleTest.code_expression
+import StrataBooleTest.core_forms
 import StrataBooleTest.demo
 import StrataBooleTest.deterministic
 import StrataBooleTest.find_max
