@@ -782,14 +782,20 @@ macro_rules
 /-- Read the denotation of a condition, leaving a proposition over Lean values: `Int`, `Bool`,
 the values of the other types in the model, and the model's interpretation of the operators
 that are not built in. A typing witness is found by type checking, a variable's slot by
-`hoare_disch`. A division or remainder is read when its divisor is a non-zero literal, or
-non-zero by the conditions it stands under. -/
+`hoare_disch`. A type that type checking has to find, the type of the operands of an equality,
+is brought to normal form: for a literal it comes as `c.ty`, at which no rule reads an operand.
+A division or remainder is read when its divisor is a non-zero literal, or non-zero by the
+conditions it stands under. -/
 syntax "hoare_denote_core" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote_core $[$loc:location]?) => `(tactic|
       simp (config := { index := false, contextual := true })
         (disch := first
-          | exact Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl)
+          | exact Lambda.LExpr.typeCheck_to_HasTypeA (by first
+              | decide +kernel
+              | (with_unfolding_all (conv => lhs; whnf; arg 1; whnf)
+                 first | done | rfl)
+              | with_unfolding_all rfl)
           | hoare_disch
           | (simp only [Strata.Hoare.Denote.denote_lit_int]; decide)
           | (hoare_denote_core; omega)
@@ -899,11 +905,12 @@ macro_rules
               Bool.decide_eq_true, Bool.decide_eq_false, Classical.not_not] $[$loc:location]?)))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
-not built in, or a variable of a type other than `int` and `bool`. -/
+not built in, a variable of a type other than `int` and `bool`, or a bit-vector literal. -/
 partial def needsDenote (e : Expr) : MetaM Bool := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LExpr.abs, _) | (``Lambda.LExpr.quant, _) => return true
+  | (``Lambda.LExpr.const, #[_, _, c]) => return (← whnf c).isAppOf ``Lambda.LConst.bitvecConst
   | (``Lambda.LExpr.op, #[_, _, o, _]) =>
     return !Strata.Hoare.Denote.builtinOps.contains (← identName o)
   | (``Lambda.LExpr.fvar, #[_, _, _, ty]) =>

@@ -292,4 +292,102 @@ example (params : Core.Logic.InitEnvWFParams) :
   trace_state
   all_goals smt [*]
 
+/-! ## Bit-vector literals
+
+An equality between two literals has no variable to take the type of its operands from, and
+neither has one whose first operand is a conditional with a literal branch. Such a condition is
+read like one with a bit-vector variable, also where its only variables are integers. The
+definition of `keep` is a hypothesis of `Branch`, as in a program with functions. -/
+
+def bvLitPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure Lit () returns (r : int)
+spec {
+  ensures [lit]: bv{64}(2) != bv{64}(0);
+}
+{
+  assert [nonzero]: bv{64}(2) != bv{64}(0);
+  r := 0;
+};
+
+procedure Mixed (n : int) returns (r : int)
+spec {
+  requires [given]: n == 1 || bv{8}(1) == bv{8}(2);
+  ensures [res]: bv{8}(1) == bv{8}(2) || r == 1;
+}
+{
+  r := n;
+};
+
+function keep (x : bv W8) : bv W8 { x }
+
+procedure Branch (c : bool, x : bv W8, y : bv W8) returns (r : bool)
+spec {
+  requires [given]: (if c then bv{8}(1) else x) == y;
+  ensures [res]: r == ((if c then bv{8}(1) else x) == y);
+}
+{
+  r := true;
+};
+#end
+
+boole_reflect bvLitPgm
+
+/--
+trace: case nonzero
+F✝ : Core.Expression.Factory
+⊢ ¬2#64 = 0#64
+
+case lit
+F✝ : Core.Expression.Factory
+⊢ ¬2#64 = 0#64
+-/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvLitPgm_ast params "Lit" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  trace_state
+  all_goals first | smt [*] | decide +revert
+
+/--
+trace: case res
+F✝ : Core.Expression.Factory
+n : Int
+hgiven : n = 1 ∨ 1#8 = 2#8
+⊢ 1#8 = 2#8 ∨ n = 1
+-/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvLitPgm_ast params "Mixed" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  trace_state
+  all_goals smt [*]
+
+/--
+trace: case res
+keep : BitVec 8 → BitVec 8
+c : Bool
+x y : BitVec 8
+hgiven : (bif c then 1#8 else x) = y
+keep_def : ∀ (x : BitVec 8), keep x = x
+⊢ true = decide ((bif c then 1#8 else x) = y)
+-/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvLitPgm_ast params "Branch" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  trace_state
+  all_goals grind
+
 end Strata.BooleTest.Equality
