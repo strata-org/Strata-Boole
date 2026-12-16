@@ -427,6 +427,63 @@ theorem denote_mod (hfac : Eval.OverCore f.factory)
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intMod_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intMod) _ _ hb)
 
+/-! ### Division and remainder at any divisor
+
+Core defines `/` and `%` at a non-zero divisor only. At zero the value is the one the model gives
+the operator there, about which nothing is known. `orAt0 b u x` is `u` at the divisor `b = 0` and `x`
+elsewhere; it is `x` where the divisor is known not to be zero, and a conditional otherwise. -/
+
+/-- `x`, unless the divisor `b` is zero, and then `u`. -/
+@[expose] def orAt0 (b u x : Int) : Int := if b = 0 then u else x
+
+theorem orAt0_of_ne {b : Int} (u x : Int) (hb : b ≠ 0) : orAt0 b u x = x := ite_eq_right hb
+
+theorem orAt0_eq (b u x : Int) : orAt0 b u x = if b = 0 then u else x := rfl
+
+theorem denote_div_any (hfac : Eval.OverCore f.factory)
+    (h₁ : LExpr.HasTypeA Δ e₁ tInt) (h₂ : LExpr.HasTypeA Δ e₂ tInt)
+    (h : LExpr.HasTypeA Δ
+      (.app m (.app m' (.op m'' ⟨"Int.Div", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
+      tInt) :
+    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+        (.app m (.app m' (.op m'' ⟨"Int.Div", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
+        tInt h)
+      = orAt0 (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂))
+          (toInt ((f.model.opInterp "Int.Div" ((tArrow tInt (tArrow tInt tInt)).substTyVars vt)
+              : TyDenote f.model.tcInterp vt tInt → TyDenote f.model.tcInterp vt tInt →
+                TyDenote f.model.tcInterp vt tInt)
+            (ofInt (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)))
+            (ofInt 0)))
+          (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+            / toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) := by
+  by_cases hb : toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) = 0
+  · rw [orAt0_eq, ite_eq_left hb, ← hb]
+    exact denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h
+  · rw [orAt0_of_ne _ _ hb]
+    exact denote_div hfac h₁ h₂ h hb
+
+theorem denote_mod_any (hfac : Eval.OverCore f.factory)
+    (h₁ : LExpr.HasTypeA Δ e₁ tInt) (h₂ : LExpr.HasTypeA Δ e₂ tInt)
+    (h : LExpr.HasTypeA Δ
+      (.app m (.app m' (.op m'' ⟨"Int.Mod", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
+      tInt) :
+    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+        (.app m (.app m' (.op m'' ⟨"Int.Mod", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
+        tInt h)
+      = orAt0 (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂))
+          (toInt ((f.model.opInterp "Int.Mod" ((tArrow tInt (tArrow tInt tInt)).substTyVars vt)
+              : TyDenote f.model.tcInterp vt tInt → TyDenote f.model.tcInterp vt tInt →
+                TyDenote f.model.tcInterp vt tInt)
+            (ofInt (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)))
+            (ofInt 0)))
+          (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+            % toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) := by
+  by_cases hb : toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) = 0
+  · rw [orAt0_eq, ite_eq_left hb, ← hb]
+    exact denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h
+  · rw [orAt0_of_ne _ _ hb]
+    exact denote_mod hfac h₁ h₂ h hb
+
 theorem denote_neg (hfac : Eval.OverCore f.factory) (h₁ : LExpr.HasTypeA Δ e₁ tInt)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨"Int.Neg", ()⟩ (some (tArrow tInt tInt))) e₁) tInt) :
     toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
@@ -725,6 +782,89 @@ theorem denote_exists_sort {name : String} {tr body : Expression.Expr} {qty : LM
       = ∃ v : TyDenote tc vt qty,
           toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true :=
   propext (denote_exists_iff fv vt bv hb h)
+
+/-! ### A quantifier as a Boolean
+
+A quantifier that is an operand, of `<==>`, of a connective under one, or of a function, stands
+for a `Bool`. It is read as `propB P`, with `P` the Lean quantifier, and the connectives around it
+are read into `P`. The name is for the time of the reading: under `decide P`, `simp` asks for an
+instance of the proposition it rewrites to. What is left of it is `decide P` again. -/
+
+open Classical in
+/-- Whether a proposition holds. -/
+@[expose] noncomputable def propB (p : Prop) : Bool := decide p
+
+theorem propB_eq_true (p : Prop) : (propB p = true) = p := by simp [propB]
+
+theorem propB_eq_false (p : Prop) : (propB p = false) = ¬ p := by simp [propB]
+
+theorem eq_propB (b : Bool) (p : Prop) : (b = propB p) = (b = true ↔ p) := by
+  rw [Bool.eq_iff_iff, propB_eq_true]
+
+theorem propB_eq (p : Prop) (b : Bool) : (propB p = b) = (p ↔ b = true) := by
+  rw [Bool.eq_iff_iff, propB_eq_true]
+
+theorem propB_and (p : Prop) (b : Bool) : (propB p && b) = propB (p ∧ b = true) := by
+  rw [Bool.eq_iff_iff]; simp [propB]
+
+theorem and_propB (b : Bool) (p : Prop) : (b && propB p) = propB (b = true ∧ p) := by
+  rw [Bool.eq_iff_iff]; simp [propB]
+
+theorem propB_or (p : Prop) (b : Bool) : (propB p || b) = propB (p ∨ b = true) := by
+  rw [Bool.eq_iff_iff]; simp [propB]
+
+theorem or_propB (b : Bool) (p : Prop) : (b || propB p) = propB (b = true ∨ p) := by
+  rw [Bool.eq_iff_iff]; simp [propB]
+
+theorem not_propB (p : Prop) : (!propB p) = propB (¬ p) := by
+  rw [Bool.eq_iff_iff]; simp [propB]
+
+theorem propB_beq (p : Prop) (b : Bool) : (propB p == b) = propB (p ↔ b = true) := by
+  rw [Bool.eq_iff_iff, propB_eq_true, beq_iff_eq, propB_eq]
+
+theorem beq_propB (b : Bool) (p : Prop) : (b == propB p) = propB (b = true ↔ p) := by
+  rw [Bool.eq_iff_iff, propB_eq_true, beq_iff_eq, eq_propB]
+
+theorem denote_forall_int_propB {name : String} {tr body : Expression.Expr}
+    (hb : LExpr.HasTypeA (T := CoreLParams) (tInt :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .all name (some tInt) tr body) tBool) :
+    toBool (LExpr.denote tc op fv vt bv (.quant m .all name (some tInt) tr body) tBool h)
+      = propB (∀ v : Int, toBool (LExpr.denote tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true) := by
+  rw [eq_propB, denote_forall_int hb h]
+
+theorem denote_exists_int_propB {name : String} {tr body : Expression.Expr}
+    (hb : LExpr.HasTypeA (T := CoreLParams) (tInt :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .exist name (some tInt) tr body) tBool) :
+    toBool (LExpr.denote tc op fv vt bv (.quant m .exist name (some tInt) tr body) tBool h)
+      = propB (∃ v : Int, toBool (LExpr.denote tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true) := by
+  rw [eq_propB, denote_exists_int hb h]
+
+theorem denote_forall_sort_propB {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .all name (some qty) tr body) tBool) :
+    toBool (LExpr.denote tc op fv vt bv (.quant m .all name (some qty) tr body) tBool h)
+      = propB (∀ v : TyDenote tc vt qty,
+          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true) := by
+  rw [eq_propB, denote_forall_sort hq hb h]
+
+theorem denote_exists_sort_propB {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
+    (hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (h : LExpr.HasTypeA Δ (.quant m .exist name (some qty) tr body) tBool) :
+    toBool (LExpr.denote tc op fv vt bv (.quant m .exist name (some qty) tr body) tBool h)
+      = propB (∃ v : TyDenote tc vt qty,
+          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true) := by
+  rw [eq_propB, denote_exists_sort hq hb h]
+
+/-! ### A function applied to its argument -/
+
+/-- `(fun x => body)(e)`: the body, read with the variable bound to the value of the argument. -/
+theorem denote_beta {name : String} {a c : LMonoTy} {body e : Expression.Expr}
+    (he : LExpr.HasTypeA Δ e a) (hb : LExpr.HasTypeA (T := CoreLParams) (a :: Δ) body c)
+    (h : LExpr.HasTypeA Δ (.app m (.abs m' name (some a) body) e) c) :
+    LExpr.denote tc op fv vt bv (.app m (.abs m' name (some a) body) e) c h
+      = LExpr.denote tc op fv vt (.cons (LExpr.denote tc op fv vt bv e a he) bv) body c hb := by
+  have habs : LExpr.HasTypeA Δ (.abs m' name (some a) body) (.arrow a c) := .abs hb
+  rw [Lambda.denote_app bv habs he h, Lambda.denote_abs bv hb habs]
 
 end Opaque
 

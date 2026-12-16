@@ -114,18 +114,10 @@ theorem ratio_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_lift
   all_goals first | omega | grind
 
-/-! Without a non-zero divisor the division is not read: `Int.Div` is interpreted only there. -/
+/-! A division is read whatever its divisor: at zero it has a value about which nothing is known,
+and both sides here have the same one. -/
 
-/--
-error: unsolved goals
-case same
-F✝ : Core.Expression.Factory
-x y : Int
-σ'✝ : Core.CoreStore
-⊢ Lambda.LExpr.denoteEval F✝ σ'✝ ⟪r == x / y⟫ = some (Imperative.HasBool.ttVal F✝)
--/
-#guard_msgs in
-example (params : Core.Logic.InitEnvWFParams) :
+theorem unguarded_contract (params : Core.Logic.InitEnvWFParams) :
     Core.Logic.Hoare.Procedure.contractTriple opsProg params "unguarded" := by
   hoare_contract
   all_goals hoare_vcs
