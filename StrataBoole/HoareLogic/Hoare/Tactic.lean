@@ -784,8 +784,8 @@ the values of the other types in the model, and the model's interpretation of th
 that are not built in. A typing witness is found by type checking, a variable's slot by
 `hoare_disch`. A type that type checking has to find, the type of the operands of an equality,
 is brought to normal form: for a literal it comes as `c.ty`, at which no rule reads an operand.
-A division or remainder is read when its divisor is a non-zero literal, or non-zero by the
-conditions it stands under. -/
+A division or remainder is Lean's when its divisor is a non-zero literal, or non-zero by the
+conditions it stands under; otherwise it is a conditional on the divisor (`Denote.orAt0`). -/
 syntax "hoare_denote_core" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote_core $[$loc:location]?) => `(tactic|
@@ -801,8 +801,9 @@ macro_rules
           | (hoare_denote_core; omega)
           | decide) only
         [Strata.Hoare.Denote.denote_add, Strata.Hoare.Denote.denote_sub,
-         Strata.Hoare.Denote.denote_mul, Strata.Hoare.Denote.denote_div,
-         Strata.Hoare.Denote.denote_mod, Strata.Hoare.Denote.denote_neg,
+         Strata.Hoare.Denote.denote_mul, Strata.Hoare.Denote.denote_div_any,
+         Strata.Hoare.Denote.denote_mod_any, Strata.Hoare.Denote.orAt0_of_ne,
+         Strata.Hoare.Denote.denote_neg,
          Strata.Hoare.Denote.denote_lt, Strata.Hoare.Denote.denote_le,
          Strata.Hoare.Denote.denote_gt, Strata.Hoare.Denote.denote_ge,
          Strata.Hoare.Denote.denote_and, Strata.Hoare.Denote.denote_or,
@@ -821,6 +822,15 @@ macro_rules
          Strata.Hoare.Denote.denote_eq_sort, Strata.Hoare.Denote.denote_ite_sort,
          Strata.Hoare.Denote.denote_bvar_zero, Strata.Hoare.Denote.denote_bvar_succ,
          Strata.Hoare.Denote.denote_forall_sort, Strata.Hoare.Denote.denote_exists_sort,
+         Strata.Hoare.Denote.denote_forall_int_propB, Strata.Hoare.Denote.denote_exists_int_propB,
+         Strata.Hoare.Denote.denote_forall_sort_propB, Strata.Hoare.Denote.denote_exists_sort_propB,
+         Strata.Hoare.Denote.propB_eq_true, Strata.Hoare.Denote.propB_eq_false,
+         Strata.Hoare.Denote.propB_and, Strata.Hoare.Denote.and_propB,
+         Strata.Hoare.Denote.propB_or, Strata.Hoare.Denote.or_propB,
+         Strata.Hoare.Denote.not_propB, Strata.Hoare.Denote.propB_beq,
+         Strata.Hoare.Denote.beq_propB, Strata.Hoare.Denote.propB_eq,
+         Strata.Hoare.Denote.eq_propB, Strata.Hoare.Denote.denote_beta,
+         iff_true, true_iff, iff_false, false_iff,
          Strata.Hoare.Denote.denote_param_self, Strata.Hoare.Denote.denote_param_next,
          Strata.Hoare.Denote.arg_int, Strata.Hoare.Denote.arg_bool,
          Strata.Hoare.Denote.toInt_ofInt, Strata.Hoare.Denote.toBool_ofBool,
@@ -842,19 +852,23 @@ partial def dropMarks (e : Expr) : Expr :=
       some (mkApp (dropMarks t.appFn!.appArg!) (dropMarks t.appArg!))
     else none
 
-/-- An expression with each equality at another type (`Denote.eqSort`) as `decide (x = y)`. -/
+/-- An expression with each equality at another type (`Denote.eqSort`) as `decide (x = y)`, and
+each quantifier that stands for a Boolean (`Denote.propB`) as `decide P`. -/
 partial def unfoldEqSort (e : Expr) : Expr :=
   e.replace fun t =>
     if t.isAppOfArity ``Strata.Hoare.Denote.eqSort 3 then
       let eq := mkApp3 (mkConst ``Eq [Level.one]) (unfoldEqSort (t.getArg! 0))
         (unfoldEqSort (t.getArg! 1)) (unfoldEqSort (t.getArg! 2))
       some (mkApp2 (mkConst ``Decidable.decide) eq (mkApp (mkConst ``Classical.propDecidable) eq))
+    else if t.isAppOfArity ``Strata.Hoare.Denote.propB 1 then
+      let p := unfoldEqSort t.appArg!
+      some (mkApp2 (mkConst ``Decidable.decide) p (mkApp (mkConst ``Classical.propDecidable) p))
     else none
 
 /-- Replace the goal, or the hypotheses at the location, by their image under `f`, which gives a
 definitionally equal term. The whole term is replaced, also an instance argument, which `simp`
 does not visit. Returns whether anything changed. -/
-def replaceAt (f : Expr → Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
+def replaceAt (f : Expr → MetaM Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
     TacticM Bool := do
   let changed ← IO.mkRef false
   let loc := match loc with
@@ -864,28 +878,30 @@ def replaceAt (f : Expr → Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.lo
     (fun fv => do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.withContext fv.getType)
-      let ty' := f ty
+      let ty' ← g.withContext (f ty)
       if ty' != ty then
         replaceMainGoal [← g.replaceLocalDeclDefEq fv ty']
         changed.set true)
     (do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.getType)
-      let ty' := f ty
+      let ty' ← g.withContext (f ty)
       if ty' != ty then
         replaceMainGoal [← g.replaceTargetDefEq ty']
         changed.set true)
     (fun _ => pure ())
   changed.get
 
-/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location. -/
+/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location, and write
+a division by a divisor that may be zero (`Denote.orAt0`) as the conditional it is. -/
 elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
-  discard <| replaceAt dropMarks loc
+  discard <| replaceAt (fun e => deltaExpand (dropMarks e) (· == ``Strata.Hoare.Denote.orAt0)) loc
 
-/-- Write each equality at another type as `decide (x = y)`, in the goal or in the hypotheses at
-the location. Fails if there is none. -/
+/-- Write each equality at another type as `decide (x = y)`, and each quantifier that stands for
+a Boolean as `decide P`, in the goal or in the hypotheses at the location. Fails if there is
+none. -/
 elab "hoare_eq_sort" loc:(Lean.Parser.Tactic.location)? : tactic => do
-  unless ← replaceAt unfoldEqSort loc do
+  unless ← replaceAt (pure <| unfoldEqSort ·) loc do
     throwError "hoare: no equality at another type"
 
 /-- `hoare_denote_core`, then the marks on the operands are dropped and an operator stands before
@@ -905,14 +921,17 @@ macro_rules
               Bool.decide_eq_true, Bool.decide_eq_false, Classical.not_not] $[$loc:location]?)))
 
 /-- Whether an expression is read through its denotation: it has a binder, an operator that is
-not built in, a variable of a type other than `int` and `bool`, or a bit-vector literal. -/
+not built in, a variable of a type other than `int` and `bool`, a bit-vector literal, or a
+division or remainder, which evaluation reads at a non-zero divisor only. -/
 partial def needsDenote (e : Expr) : MetaM Bool := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LExpr.abs, _) | (``Lambda.LExpr.quant, _) => return true
   | (``Lambda.LExpr.const, #[_, _, c]) => return (← whnf c).isAppOf ``Lambda.LConst.bitvecConst
   | (``Lambda.LExpr.op, #[_, _, o, _]) =>
-    return !Strata.Hoare.Denote.builtinOps.contains (← identName o)
+    let name ← identName o
+    return name == "Int.Div" || name == "Int.Mod" ||
+      !Strata.Hoare.Denote.builtinOps.contains name
   | (``Lambda.LExpr.fvar, #[_, _, _, ty]) =>
     match (← whnf ty).getAppFnArgs with
     | (``Option.some, #[_, t]) => return !((← isIntTy t) || (← isBoolTy t))
