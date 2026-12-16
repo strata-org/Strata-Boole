@@ -868,7 +868,7 @@ partial def unfoldEqSort (e : Expr) : Expr :=
 /-- Replace the goal, or the hypotheses at the location, by their image under `f`, which gives a
 definitionally equal term. The whole term is replaced, also an instance argument, which `simp`
 does not visit. Returns whether anything changed. -/
-def replaceAt (f : Expr → Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
+def replaceAt (f : Expr → MetaM Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.location)) :
     TacticM Bool := do
   let changed ← IO.mkRef false
   let loc := match loc with
@@ -878,29 +878,30 @@ def replaceAt (f : Expr → Expr) (loc : Option (TSyntax ``Lean.Parser.Tactic.lo
     (fun fv => do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.withContext fv.getType)
-      let ty' := f ty
+      let ty' ← g.withContext (f ty)
       if ty' != ty then
         replaceMainGoal [← g.replaceLocalDeclDefEq fv ty']
         changed.set true)
     (do
       let g ← getMainGoal
       let ty ← instantiateMVars (← g.getType)
-      let ty' := f ty
+      let ty' ← g.withContext (f ty)
       if ty' != ty then
         replaceMainGoal [← g.replaceTargetDefEq ty']
         changed.set true)
     (fun _ => pure ())
   changed.get
 
-/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location. -/
+/-- Drop the marks (`dropMarks`) from the goal or from the hypotheses at the location, and write
+a division by a divisor that may be zero (`Denote.orAt0`) as the conditional it is. -/
 elab "hoare_unmark" loc:(Lean.Parser.Tactic.location)? : tactic => do
-  discard <| replaceAt dropMarks loc
+  discard <| replaceAt (fun e => deltaExpand (dropMarks e) (· == ``Strata.Hoare.Denote.orAt0)) loc
 
 /-- Write each equality at another type as `decide (x = y)`, and each quantifier that stands for
 a Boolean as `decide P`, in the goal or in the hypotheses at the location. Fails if there is
 none. -/
 elab "hoare_eq_sort" loc:(Lean.Parser.Tactic.location)? : tactic => do
-  unless ← replaceAt unfoldEqSort loc do
+  unless ← replaceAt (pure <| unfoldEqSort ·) loc do
     throwError "hoare: no equality at another type"
 
 /-- `hoare_denote_core`, then the marks on the operands are dropped and an operator stands before
@@ -910,7 +911,6 @@ syntax "hoare_denote" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| hoare_denote $[$loc:location]?) => `(tactic|
       (hoare_denote_core $[$loc:location]?
-       try simp only [Strata.Hoare.Denote.orAt0_eq] $[$loc:location]?
        try hoare_unmark $[$loc:location]?
        try (hoare_eq_sort $[$loc:location]?
             try simp only [Strata.Hoare.Eval.and_decide_eq, Strata.Hoare.Eval.or_decide_eq,

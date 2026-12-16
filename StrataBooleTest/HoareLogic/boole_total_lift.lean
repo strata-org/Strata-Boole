@@ -46,6 +46,9 @@ spec {
   ensures [body]: quot(a, b) == a div b;
 }
 {
+  var t : bool;
+  t := quot(a, b) == a div b;
+  assert [assigned]: t;
   r := a mod b;
 };
 #end
@@ -94,12 +97,22 @@ theorem reduce_contract (params : Core.Logic.InitEnvWFParams) :
   all_goals smt [*]
 
 /--
-trace: case whole
+trace: case assigned
+p : Int
+quot Int.Div : Int → Int → Int
+a b : Int
+p_pos : p > 1
+quot_def : ∀ (x n : Int), quot x n = if n = 0 then Int.Div x 0 else x / n
+t : Bool
+⊢ quot a b = if b = 0 then Int.Div a 0 else a / b
+
+case whole
 p : Int
 quot Int.Div Int.Mod : Int → Int → Int
 a b : Int
 p_pos : p > 1
 quot_def : ∀ (x n : Int), quot x n = if n = 0 then Int.Div x 0 else x / n
+t : Bool
 ⊢ b > 0 → (b * (a / b) + if b = 0 then Int.Mod a 0 else a % b) = a
 
 case body
@@ -108,6 +121,7 @@ quot Int.Div : Int → Int → Int
 a b : Int
 p_pos : p > 1
 quot_def : ∀ (x n : Int), quot x n = if n = 0 then Int.Div x 0 else x / n
+t : Bool
 ⊢ quot a b = if b = 0 then Int.Div a 0 else a / b
 -/
 #guard_msgs in
