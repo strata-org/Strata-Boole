@@ -230,12 +230,12 @@ fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
 // -- Lowers a struct `Name` to a datatype with one generated constructor `MkName`
 // -- per field accessor functions and per constructor tester generated but not registered
 category StructField;
+@[declare(name, ty)]
 op struct_field (name : Ident, ty : Type) : StructField => name ": " ty;
 
 category StructFields;
-op struct_fields_atom (field : StructField) : StructFields => field;
-op struct_fields_push (fields : StructFields, field : StructField) : StructFields =>
-  fields ", " field;
+@[scope(fields)]
+op struct_fields (fields : CommaSepBy StructField) : StructFields => fields;
 
 @[declareType(name, some typeParams)]
 op command_struct (name : Ident, typeParams : Option Bindings, @[scopeTVar(typeParams)] fields : StructFields) : Command =>

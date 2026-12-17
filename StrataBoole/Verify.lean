@@ -1218,13 +1218,6 @@ private def toCoreDatatypeDecl (decl : BooleDDM.DatatypeDecl SourceRange) : Tran
     withTypeBVars typeParams do
       toCoreDatatype m dtypeName typeParams ctors
 
-private def structFieldsToList (fields : BooleDDM.StructFields SourceRange)
-    (acc : List (BooleDDM.StructField SourceRange) := []) :
-    List (BooleDDM.StructField SourceRange) :=
-  match fields with
-  | .struct_fields_atom _ field => field :: acc
-  | .struct_fields_push _ rest field => structFieldsToList rest (field :: acc)
-
 private def toCoreStructDecl
     (dtypeName : String)
     (typeParams? : Option (BooleDDM.Bindings SourceRange))
@@ -1232,7 +1225,9 @@ private def toCoreStructDecl
   let typeParams := match typeParams? with
     | none => []
     | some bs => (bindingsToList bs).map bindingName
-  let args ← (structFieldsToList fields).mapM fun field =>
+  let fields' := match fields with
+  | .struct_fields _ ⟨_, fields⟩ => fields.toList
+  let args ← fields'.mapM fun field =>
     match field with
     | .struct_field _ ⟨_, fieldName⟩ ty =>
       return (mkIdent fieldName, ← toCoreMonoType ty)
