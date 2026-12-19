@@ -228,7 +228,6 @@ fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
 
 // -- Struct
 // -- Lowers a struct `Name` to a datatype with one generated constructor `MkName`
-// -- per field accessor functions and per constructor tester generated but not registered
 category StructField;
 @[declare(name, ty)]
 op struct_field (name : Ident, ty : Type) : StructField => name ": " ty;
@@ -241,19 +240,19 @@ op struct_fields (fields : CommaSepBy StructField) : StructFields => fields;
 op command_struct (name : Ident, typeParams : Option Bindings, @[scopeTVar(typeParams)] fields : StructFields) : Command =>
   "struct " name typeParams " { " fields " }" ";";
 
-// -- Struct literal
-// -- Lowers to constructor of T: `T..MkT(name : e, ...)' - requires that T has exactly one constructor
+// -- Struct literals
+// -- Lowers to constructor of T: `MkT(name : e, ...)' - requires that T has exactly one constructor
 category FieldInit;
-op field_init (name : Ident, e : Expr) : FieldInit => name ": " e:0;
-op field_init_list (name : Ident, e : Expr,  rest : FieldInit) : FieldInit => name ": " e:0 ", " rest;
+op field_init (name : Ident, e : Expr) : FieldInit => name " := " e:0;
+op field_init_list (name : Ident, e : Expr, rest : FieldInit) : FieldInit => name " := " e:0 ", " rest:0;
 fn struct_literal (T: Type, fields : FieldInit) : T => "new " T "{" fields "}";
+// -- Lowers to constructor of T by instantiating assigning the expressions to the fields in order
+fn struct_literal_pos (T: Type, exprs : CommaSepBy Expr) : T => "new " T "{" exprs "}";
 
 // -- Struct field accessors
-// -- Treats every single constructor datatype as a "Struct"
-// -- TODO: check compatability of parametric single constructor datatypes
-fn field_update  (S : Type, s : S, T : Type, e : T, f : Ident) : S => s "->(" f " := " e ")";
-fn field_selector (S : Type, R : Type, s : S, f : Ident) : R => s "->" f "<" R ">";
-
+// -- can be used on any single-constructor datatype
+fn field_update (S : Type, s : S, T : Type, e : T, f : Ident) : S => s "->(" f " := " e ")";
+fn field_selector (R : Type, S : Type, s : S, f : Ident) : R => s "->" f " : " R;
 
 
 category Pattern;
