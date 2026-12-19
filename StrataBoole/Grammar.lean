@@ -212,7 +212,6 @@ fn seq_drop_first (A : Type, s : Sequence A) : Sequence A =>
 fn seq_subrange (A : Type, s : Sequence A, lo : int, hi : int) : Sequence A =>
   "Sequence.subrange" "(" s ", " lo ", " hi ")";
 
-// -- Option + Pair
 // -- Option
 fn option_some   (T: Type, elem: T)   : option T => "some(" elem ")";
 fn option_none   (T: Type)            : option T => "none<" T ">";
@@ -226,6 +225,35 @@ fn pair_mk  (A: Type, B: Type, a: A, b: B)   : pair A B => "(" a ", " b ")";
 fn pair_isPair (A: Type, B : Type, p : pair A B ) : bool => "isPair(" p ")";
 fn pair_fst (A: Type, B: Type, p: pair A B ) : A => "fst(" p ")";
 fn pair_snd (A: Type, B: Type, p: pair A B ) : B => "snd(" p ")";
+
+// -- Struct
+// -- Lowers a struct `Name` to a datatype with one generated constructor `MkName`
+category StructField;
+@[declare(name, ty)]
+op struct_field (name : Ident, ty : Type) : StructField => name ": " ty;
+
+category StructFields;
+@[scope(fields)]
+op struct_fields (fields : CommaSepBy StructField) : StructFields => fields;
+
+@[declareType(name, some typeParams)]
+op command_struct (name : Ident, typeParams : Option Bindings, @[scopeTVar(typeParams)] fields : StructFields) : Command =>
+  "struct " name typeParams " { " fields " }" ";";
+
+// -- Struct literals
+// -- Lowers to constructor of T: `MkT(name : e, ...)' - requires that T has exactly one constructor
+category FieldInit;
+op field_init (name : Ident, e : Expr) : FieldInit => name " := " e:0;
+op field_init_list (name : Ident, e : Expr, rest : FieldInit) : FieldInit => name " := " e:0 ", " rest:0;
+fn struct_literal (T: Type, fields : FieldInit) : T => "new " T "{" fields "}";
+// -- Lowers to constructor of T by instantiating assigning the expressions to the fields in order
+fn struct_literal_pos (T: Type, exprs : CommaSepBy Expr) : T => "new " T "{" exprs "}";
+
+// -- Struct field accessors
+// -- can be used on any single-constructor datatype
+fn field_update (S : Type, s : S, T : Type, e : T, f : Ident) : S => s "->(" f " := " e ")";
+fn field_selector (R : Type, S : Type, s : S, f : Ident) : R => s "->" f " : " R;
+
 
 category Pattern;
 op pattern_wild : Pattern => "_";
