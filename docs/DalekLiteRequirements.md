@@ -22,15 +22,15 @@ The Hoare route is a sequence of Lean tactics, described in [HoareLogic.md](Hoar
 `hoare_lift` turns these into goals about ordinary Lean values.
 
 dalek-lite was built with the Verus commit that Strata-Rust pins (`1b51b47a2`). The run used the
-`main` branches and these open pull requests, nothing else:
+`main` branches and these pull requests, all open at the time, and nothing else:
 
-| Pull request | What it does |
-| --- | --- |
-| [Strata-Rust #2](https://github.com/strata-org/Strata-Rust/pull/2) | Writes the program as Boole (`--emit-boole`) |
-| [Strata-Rust #3](https://github.com/strata-org/Strata-Rust/pull/3) | Writes clips as functions; without it some terms grow exponentially |
-| [Strata-Rust #4](https://github.com/strata-org/Strata-Rust/pull/4) | Writes a callee whose body is not in the log without a body, so that a call uses its contract |
-| [Strata-Boole #39](https://github.com/strata-org/Strata-Boole/pull/39) | Lifts equality at sequences, datatypes and abstract types |
-| [Strata-Boole #40](https://github.com/strata-org/Strata-Boole/pull/40) | Reads the forms Core prints (`out` parameters, `int.add` and similar) |
+| Pull request | What it does | State |
+| --- | --- | --- |
+| [Strata-Rust #2](https://github.com/strata-org/Strata-Rust/pull/2) | Writes the program as Boole (`--emit-boole`) | merged |
+| [Strata-Rust #3](https://github.com/strata-org/Strata-Rust/pull/3) | Writes clips as functions; without it some terms grow exponentially | open |
+| [Strata-Rust #4](https://github.com/strata-org/Strata-Rust/pull/4) | Writes a callee whose body is not in the log without a body, so that a call uses its contract | merged |
+| [Strata-Boole #39](https://github.com/strata-org/Strata-Boole/pull/39) | Lifts equality at sequences, datatypes and abstract types | open |
+| [Strata-Boole #40](https://github.com/strata-org/Strata-Boole/pull/40) | Reads the forms Core prints (`out` parameters, `int.add` and similar) | open |
 
 ## Results
 
@@ -156,7 +156,7 @@ The rules and tactics are in `StrataBoole/HoareLogic/Hoare/`.
 | --- | --- | --- |
 | S1 | **`%` and `div`.** The version we use cannot check cvc5's reasoning about them. Every wrapping operation uses `% 2^w` | Fixed upstream ([lean-smt #269](https://github.com/ufmg-smite/lean-smt/pull/269)); needs D3 |
 | S2 | **Cost with many hypotheses.** 44 functions run out of time or memory in `smt`. Passing only the relevant hypotheses, not all of them (`[*]`), would help | open |
-| S3 | **Bit-vector proofs.** The version we use proves none of our test lemmas. The newest one proves some; what is left is under [Bit-vectors](#bit-vectors) | partly fixed upstream ([lean-smt #302](https://github.com/ufmg-smite/lean-smt/pull/302)), needs D3; the rest is open |
+| S3 | **Bit-vector proofs.** The version we use proves none of our test lemmas. Version `6750ec1` proves some; what is left is under [Bit-vectors](#bit-vectors) | partly fixed upstream ([lean-smt #302](https://github.com/ufmg-smite/lean-smt/pull/302)), needs D3; the rest is open |
 
 ### Strata and Strata-DDM
 
@@ -164,7 +164,7 @@ The rules and tactics are in `StrataBoole/HoareLogic/Hoare/`.
 | --- | --- | --- |
 | D1 | **Type names with one dot are not read** (415 programs). The run renamed these types in the program text instead | [Strata-DDM PR #18](https://github.com/strata-org/Strata-DDM/pull/18); then Strata and Strata-Boole have to move to the new version |
 | D2 | **`Sequence.select` on a field of a parametric datatype** does not type check | [Strata-DDM PR #17](https://github.com/strata-org/Strata-DDM/pull/17) |
-| D3 | **Update to Lean 4.36**, which the newest lean-smt needs. The order is Strata-DDM, Strata, Strata-Boole; all three are on 4.35 | open |
+| D3 | **Update to Lean 4.37**, which the newest lean-smt needs (its last version on Lean 4.36 is `6750ec1`). The order is Strata-DDM, Strata, Strata-Boole; all three are on 4.35 | open |
 
 ### Bit-vectors
 
@@ -177,7 +177,7 @@ directly. Three parts are needed:
 2. **Strata-Boole (B12)** lifts Core's `bv` operators to those of `BitVec`. Core already defines
    them by the `BitVec` functions, and types and literals are lifted. As with B3, a shift by the
    full width or more and a division by zero need care, because Core gives them no meaning.
-3. **lean-smt (S3)** proves the goal. We tested the newest version (`6750ec1`, Lean 4.36). It proves
+3. **lean-smt (S3)** proves the goal. We tested version `6750ec1` (Lean 4.36). It proves
    `a | (b << k) = a + (b << k)`, under the conditions of `lemma_u8_bit_or_is_plus`, at 8 and 16
    bits. It does not yet prove `x | 0 = x` or `(a | b) & m = (a & m) | (b & m)`, because the proof
    step `BV_POLY_NORM_EQ` is not supported, and it times out on
@@ -201,8 +201,9 @@ earlier one hides.
 
 ## Reproducing the numbers
 
-Check out the pull requests above. For each function, write its Boole program from the log of its
-module. Verus writes the logs with `--log vir-sst` (see the README of Strata-Rust).
+Use the `main` branches and the pull requests above that are still open. For each function, write
+its Boole program from the log of its module. Verus writes the logs with `--log vir-sst` (see the
+README of Strata-Rust).
 
 ```
 lake exe StrataVerusIngest <module>-sst.vir --only <function> --emit-boole out.st
