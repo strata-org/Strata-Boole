@@ -565,11 +565,60 @@ private def checkExhaustiveness
   unless hasSomeAndNone || hasAllCtors do
     throwAt m s!"Pattern match on {getTypeName ty} was not exhaustive, add _ => ..."
 
+def checkStructType (m : SourceRange) (sty : BooleDDM.BooleType SourceRange) : TranslateM (LConstr Unit × LDatatype Unit) := do
+  let .tcons n _ ← toCoreMonoType sty | throwAt m s!"struct accessor expects a struct type"
+  let some (_, dt) := (← get).ctorTypes.toList.find? fun (_, dt) => dt.name == n | throwAt m s!"'{n}' is not a datatype"
+  if dt.constrs.length != 1 then
+          throwAt m s!"{n} is not a struct literal, it has {dt.constrs.length} constructors"
+  let some c := dt.constrs[0]? | throwAt m s!"struct literal expects a struct type"
+  return (c, dt)
 
 -- Termination: the size of the argument, then a rank. The rank only matters for the two
 -- calls on an argument of the same size: `toCoreExpr e` asks `toCoreQuantExpr? e`
 -- (rank 3 to 1), and `toCoreQuant` lowers its `body` with `toCoreExpr` (rank 4 to 3).
 mutual
+
+private def structLitToCore : BooleDDM.FieldInit SourceRange → TranslateM (List (String × Core.Expression.Expr))
+  | .field_init _ ⟨_, f⟩ e => do return [(f, ← toCoreExpr e)]
+  | .field_init_list _ ⟨_, f⟩ e r => do return (f, ← toCoreExpr e) :: (← structLitToCore r)
+  termination_by fi => (SizeOf.sizeOf fi, 0)
+
+private def addFieldUpdate
+  (m : SourceRange)
+  (sty : Boole.Type)
+  (field : String)
+  (value : Core.Expression.Expr)
+  (chain : (Core.Expression.Expr ×
+            Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+            List (Lambda.LMonoTy × Core.Expression.Expr))) :
+ TranslateM (Core.Expression.Expr ×
+              Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+              List (Lambda.LMonoTy × Core.Expression.Expr)) := do
+  let (⟨_, c_args, _⟩, dt) ← checkStructType m sty
+  let some (_, fieldType) := c_args.find? (·.1.name == field)
+    | throwAt m s!"{dt.name} has no field {field}"
+  let coreTy ← toCoreMonoType sty
+  let .tcons _ tyArgs := coreTy
+    | throwAt m "struct update expects a struct type"
+  let sub := dt.typeArgs.zip tyArgs
+  let (base, values, overwritten) := chain
+  let overwritten := match values[field]? with
+    | some oldValue => oldValue :: overwritten
+    | none => overwritten
+  return (base, values.insert field (substTy sub fieldType, value), overwritten)
+
+private def lowerFieldUpdateChain (e : Boole.Expr) :
+    TranslateM (Core.Expression.Expr ×
+      Std.HashMap String (Lambda.LMonoTy × Core.Expression.Expr) ×
+      List (Lambda.LMonoTy × Core.Expression.Expr)) := do
+  match e with
+  | .field_update m sty base _ value ⟨_, field⟩ => do
+      let initChain ← lowerFieldUpdateChain base
+      let coreVal ← toCoreExpr value
+      addFieldUpdate m sty field coreVal initChain
+  | base => return (← toCoreExpr base, {}, [])
+  termination_by (SizeOf.sizeOf e, 4)
+
 
 private def toCoreQuant
     (isForall : Bool)
@@ -781,10 +830,10 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
   | .nat_le  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.le")  none) [← toCoreExpr a, ← toCoreExpr b]
   | .nat_gt  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.gt")  none) [← toCoreExpr a, ← toCoreExpr b]
   | .nat_ge  _ a b => return mkCoreApp (.op booleLoc (mkIdent "nat.ge")  none) [← toCoreExpr a, ← toCoreExpr b]
-  | .pair_mk _ _ _ a b   => return mkCoreApp (.op booleLoc (mkIdent "MkPair") none) [← toCoreExpr a, ← toCoreExpr b]
+  | .pair_mk _ _ _ a b   => return mkCoreApp (.op booleLoc (mkIdent "Mkpair") none) [← toCoreExpr a, ← toCoreExpr b]
   | .pair_fst _ _ _ t    => return mkCoreApp (.op booleLoc (mkIdent "pair..fst") none) [← toCoreExpr t]
   | .pair_snd _ _ _ t    => return mkCoreApp (.op booleLoc (mkIdent "pair..snd") none) [← toCoreExpr t]
-  | .pair_isPair _ _ _ p => return mkCoreApp (.op booleLoc (mkIdent "pair..isMkPair") none) [← toCoreExpr p]
+  | .pair_isPair _ _ _ p => return mkCoreApp (.op booleLoc (mkIdent "pair..isMkpair") none) [← toCoreExpr p]
   | .option_some _ _ e   => return mkCoreApp (.op booleLoc (mkIdent "some") none) [← toCoreExpr e]
   | .option_none _ t     => return mkCoreApp (.op booleLoc (mkIdent "none") (some (.tcons "option" [← toCoreMonoType t]))) []
   | .option_isSome _ _ o => return mkCoreApp (.op booleLoc (mkIdent "option..isSome") none) [← toCoreExpr o]
@@ -883,6 +932,52 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       | .int_ge _ => Core.intGeOp
       | .int_gt _ => Core.intGtOp
     return mkCoreApp op [← toCoreExpr a, ← toCoreExpr b]
+  | .struct_literal m tp fields => do
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m tp
+    let inits ← structLitToCore fields
+    if inits.length != c_args.length then
+      throwAt m s!"'{dt.name}' has {c_args.length} fields, got {inits.length}"
+    let args ← c_args.mapM fun (id, _) =>
+      match inits.lookup id.name with
+      | some e => pure e
+      | none =>
+        let declared := c_args.map (·.1.name)
+        let undecl := inits.filter (!declared.contains ·.1)
+        match undecl with
+        | u :: _ => throwAt m s!"'{dt.name}' has no field '{u.1}'"
+        | [] => throwAt m s!"missing field '{id.name}' in '{dt.name}' literal"
+    return mkCoreApp (.op booleLoc c_n none) args
+  | .struct_literal_pos m tp ⟨_, vals⟩ => do
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m tp
+    if vals.size != c_args.length then
+      throwAt m s!"'{dt.name}' has {c_args.length} fields, got {vals.size}"
+    let args ← vals.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
+    return mkCoreApp (.op booleLoc c_n none) args
+  | .field_selector m _ sty s ⟨_, field⟩ =>
+    -- field determines the result type and is checked by Core's resolve at the use site
+    let (⟨_, c_args, _⟩, dt) ← checkStructType m sty
+    let struct ← toCoreExpr s
+    let some (fid, _) := c_args.find? (·.1.name == field)
+      | throwAt m s!"{dt.name} has no field {field}"
+    return mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt fid)) none) [struct]
+  | .field_update m sty struct _ expr ⟨_, field⟩ =>
+    let (⟨c_n, c_args, _⟩, dt) ← checkStructType m sty
+    let init_chain ← lowerFieldUpdateChain struct
+    let expr ← toCoreExpr expr
+    -- overwritten values kept for their obligations
+    let (base, values, overwritten) ← addFieldUpdate m sty field expr init_chain
+    let coreSty ← toCoreMonoType sty
+
+    let args := c_args.map fun (id, _) =>
+      match values[id.name]? with
+      | some (_, value) => (Lambda.LExpr.liftBVars 1 value)
+      | none => (mkCoreApp (.op booleLoc (mkIdent (Lambda.destructorFuncName dt id)) none)
+          [.bvar booleLoc 0])
+    let initBody := mkCoreApp (.op booleLoc c_n none) args
+    let body := overwritten.foldl (init := initBody) fun acc (valueTy, value) =>
+      .app booleLoc (.abs booleLoc "" (some valueTy) (Lambda.LExpr.liftBVars 1 acc)) (Lambda.LExpr.liftBVars 1 value)
+
+    return .app booleLoc (.abs booleLoc "" (some coreSty) body) base
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
@@ -1217,6 +1312,31 @@ private def toCoreDatatypeDecl (decl : BooleDDM.DatatypeDecl SourceRange) : Tran
     withTypeBVars typeParams do
       toCoreDatatype m dtypeName typeParams ctors
 
+private def toCoreStructDecl
+    (dtypeName : String)
+    (typeParams? : Option (BooleDDM.Bindings SourceRange))
+    (fields : BooleDDM.StructFields SourceRange) : TranslateM (Lambda.LDatatype Unit) := do
+  let typeParams := match typeParams? with
+    | none => []
+    | some bs => (bindingsToList bs).map bindingName
+  withTypeBVars typeParams do
+    let fields' := match fields with
+    | .struct_fields _ ⟨_, fields⟩ => fields.toList
+    let args ← fields'.mapM fun field =>
+      match field with
+      | .struct_field _ ⟨_, fieldName⟩ ty =>
+        return (mkIdent fieldName, ← toCoreMonoType ty)
+    let cname := s!"Mk{dtypeName}"
+    return {
+      name := dtypeName
+      typeArgs := typeParams
+      constrs := [{
+        name := mkIdent cname
+        args := args
+        testerName := s!"{dtypeName}..is{cname}"
+      }]
+      constrs_ne := by simp }
+
 private def toCoreSpecElts (_m : SourceRange) (pname : String) (elts : Array (BooleDDM.SpecElt SourceRange)) : TranslateM Core.Procedure.Spec := do
   let mut reqs : List (Core.CoreLabel × Core.Procedure.Check) := []
   let mut enss : List (Core.CoreLabel × Core.Procedure.Check) := []
@@ -1488,6 +1608,11 @@ private def toCoreDecls (cmd : BooleDDM.Command SourceRange) : TranslateM (List 
   | .command_datatypes _ _ ⟨_, decls⟩ =>
     let datatypes ← decls.toList.mapM toCoreDatatypeDecl
     return [.type (.data datatypes) .empty]
+  | .command_struct _ ⟨_, n⟩ ⟨_, params?⟩ fields =>
+    -- lowers struct declaration with `struct Name {field : type, ...}` to Core Datatype `datatype Name () {mkName(field : type, ...)}`
+    -- tester and selector functions created but not registered
+    let dt ← toCoreStructDecl n params? fields
+    return [.type (.data [dt]) .empty]
 
 /-- Render a `Boole.Program` to a format object using the provided `GlobalContext` and
 `DialectMap`. These should come from the originating `Strata.Program` (i.e. `env.globalContext`
@@ -1527,6 +1652,11 @@ def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : S
         match (toCoreDatatypeDecl d).run' { gctx := gctx } with
         | .ok dt => dt.constrs.foldl (init := acc) fun acc c => acc.insert c.name.name dt
         | .error _ => acc
+      | .command_struct m ⟨_, n⟩ ⟨_, params?⟩ fields =>
+        let dt ← (toCoreStructDecl n params? fields).run' { fileName := fileName, gctx := gctx }
+        let (dup, ctorTypes') := ctorTypes.containsThenInsert s!"Mk{n}" dt
+        if dup then throw (Message.withRange ⟨⟨fileName⟩, m⟩ s!"'Mk{n}' clashes with an existing constructor name - rename '{n}'")
+        else ctorTypes := ctorTypes'
       | _ => pure ()
     let init : TranslateState := {
       fileName := fileName
@@ -1744,14 +1874,14 @@ private def pairCorePreamble : List Core.Decl :=
   let decl : LDatatype Unit :=
     { name := "pair",
       typeArgs := ["a", "b"],
-      constrs := [{ name := ⟨"MkPair", ()⟩,
+      constrs := [{ name := ⟨"Mkpair", ()⟩,
                     args := [(⟨"fst", ()⟩, a), (⟨"snd", ()⟩, b)],
-                    testerName := "pair..isMkPair" }],
+                    testerName := "pair..isMkpair" }],
       constrs_ne := by simp }
   [.type (.data [decl]) .empty]
 
 private def pairOpNames : List String :=
-  [ "MkPair", "pair..isMkPair", "pair..fst", "pair..snd"]
+  [ "Mkpair", "pair..isMkpair", "pair..fst", "pair..snd"]
 
 
 
