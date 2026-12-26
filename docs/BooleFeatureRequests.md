@@ -99,6 +99,19 @@ several that are now fully implemented; a few have moved to
     - [`match_expr.lean`](../StrataBooleTest/match_expr.lean): match-expression lowering and top-level exhaustiveness behavior.
     - [`option_matches.lean`](../StrataBooleTest/FeatureRequests/option_matches.lean): end-to-end option/pair spec example.
   - Benchmarks: [`option_matches.lean`](../StrataBooleTest/FeatureRequests/option_matches.lean), [`option_native.lean`](../StrataBooleTest/option_native.lean), [`pair_native.lean`](../StrataBooleTest/pair_native.lean), [`matches_expr.lean`](../StrataBooleTest/matches_expr.lean)
+- **Struct/record types with named field access** (Gap #13)
+  - struct declaration syntax `struct T {f1 : ty1, f2 : ty2, ...}`
+    lowered to `datatype T {MkT(f1 : ty1, f2 : ty2, ...)}` and registered as an opaque type. Accessor functions `T..fn(s)` and tester function `T..isMkT(s)` created during lowering, but not visible to the elaborator. Parametrized structs possible using `struct S (T : Type) {f1 : T, ...}`.
+  - struct literals can be created using `new T {f1 := expr1, f2 := expr2, ...}`, by assigning expressions to concrete field names or using the order of expressions with `new T {expr1, expr2, ...}`. Empty literals also possible using `new T {}`
+    literals are lowered to `MkT(expr1, expr2, ...)`
+  - struct field access with `struct->field:type`. Syntax using `struct.field` still open, requires Strata-DDM resolution of `id.id` and metadata for struct registration during elaboration. Lowered to `T..<field>(expr)`
+  - struct field update with `struct->(f1 := e)` returns a struct (of type T) with the specified field set to `expr` and every other field assigned old values of struct
+    `MkT(f1 := e, T..f2(struct), ...)`
+  - literals, field access and field updates can also be applied to single constructor datatypes 
+  - type aliases (`type S := Struct`) for structs are not supported 
+  - Tests: 
+    - [`struct_declaration`](../StrataBooleTest/struct_declaration.lean) 
+    - [`struct_field_access`](../StrataBooleTest/FeatureRequests/struct_field_access.lean)
 
 
 ## Semantic preservation requests
@@ -118,7 +131,7 @@ several that are now fully implemented; a few have moved to
 10. **On-demand stdlib/pervasive stubs**: Some pervasive stubs may be droppable after pruning translation output.
 11. **Sequence slicing**: Implemented. Int-based termination for recursive seq functions: implemented (#1167).
 12. **Generic/category typing cleanup**: Reduce `nat`/`int`/bitvector width mismatches and generic type-shape mismatches in the type-checker.
-13. **Struct/record types with named field access**: `type T := { f1: A, f2: B }` declarations, `.field` accessor expressions, struct literal construction, and quantification over fixed-size field arrays (e.g. `∀ i < 5 . fe.limbs[i] < 2^51`). Used in every dalek spec function.
+13. **Struct/record types with named field access**: Boole struct declarations, named/positional struct literals, typed field selectors (`s->field:T`), field updates, and nested field access are implemented. Remaining: direct Rust-style `.field` syntax.
 14. **`Option<T>` in spec functions**: Implemented. Remaining: Lean VC generation in Core for parameterized datatypes and nested constructor pattern exhaustiveness.
 15. **Fixed-size array `[T; N]` syntax** (#795): SMT backend resolved by PR #795. Remaining Boole-syntax gaps:
     - **Repeat initializer `[expr; N]`**: `[0u32; 16]` — lower to a constant-valued Map.
@@ -183,7 +196,7 @@ The table below tracks all seeds regardless of location.
 | [`seq_slicing.lean`](../StrataBooleTest/FeatureRequests/seq_slicing.lean) | Sequence slicing (#11) | dalek-lite `scalar_specs.rs`, `core_specs.rs`; Vest `leb128`, `repetition` | Implemented (#1075, #1167) |
 | [`seq_empty_literal.lean`](../StrataBooleTest/FeatureRequests/seq_empty_literal.lean) | Sequence literals (#11): typed empty literal | Regression for `Sequence.of_<ty>[]` losing its element type | Implemented (#1214) |
 | [`scalar_reduce.lean`](../StrataBooleTest/FeatureRequests/scalar_reduce.lean) | `reduce()` spec axiom for B2 (`Scalar::from_bytes_mod_order_wide`) | dalek-lite `scalar.rs` | Implemented (#1075) |
-| [`struct_field_access.lean`](../StrataBooleTest/FeatureRequests/struct_field_access.lean) | Struct/record field access (#13) | dalek-lite `field_specs.rs`, `edwards_specs.rs` | Active |
+| [`struct_field_access.lean`](../StrataBooleTest/FeatureRequests/struct_field_access.lean) | Structs and Rust-style field access (#13) | dalek-lite `field_specs.rs`, `edwards_specs.rs` | Struct operations implemented; `.field` syntax still active |
 | [`trait_spec_methods.lean`](../StrataBooleTest/FeatureRequests/trait_spec_methods.lean) | Trait / interface with spec methods (#21) | VeruSAGE-Bench Vest `SecureSpecCombinator` | Active |
 | [`option_matches.lean`](../StrataBooleTest/FeatureRequests/option_matches.lean) | `Option<T>` in spec functions (#14) | VeruSAGE-Bench Vest `SecureSpecCombinator`, `leb128` | Implemented: Boole `option`, `pair`, and `matches` lowering to testers and selectors. Lean proof-mode VC coverage and nested exhaustiveness TODO |
 | [`sha256_compact_indexed.lean`](../StrataBooleTest/FeatureRequests/sha256_compact_indexed.lean) | Iterator protocol lowering (#23), array syntax (#15), slice types (#16), `bv` rotate primitives (#28) | RustCrypto SHA-256 compact port (indexed `Sequence` encoding) | Active — all 17 VCs pass (#1075); open gaps: iterator protocol (#23), array syntax (#15), slice types (#16) |
