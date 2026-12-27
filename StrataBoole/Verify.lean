@@ -952,6 +952,16 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
     | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
       let vals ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
       return vals.foldl (fun acc v => mkCoreApp Core.seqBuildOp [acc, v]) base
+  | .array_lit _ ty first rest  =>
+    let e ← toCoreExpr first
+    let ty ← toCoreMonoType ty
+    let mapConstTy := LMonoTy.mkArrow ty [Core.mapTy .int ty]
+    let base := mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [e]
+    match rest with
+    | ⟨_, none⟩  => return base
+    | ⟨ _, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
+      let es ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
+      return (es.zipIdx 1).foldl (fun map (e, i) => mkCoreApp Core.mapUpdateOp [map, .intConst booleLoc (Int.ofNat i), e]) base
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
