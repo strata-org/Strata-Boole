@@ -13,7 +13,6 @@ several that are now fully implemented; a few have moved to
     higher-order extensionality.
 - **Array axiomatization as standalone SMT-IR pass** (#795)
   - Post-encoding pass rewrites Array-theory SMT-IR to `Map` sorts with read-over-write axioms (generated only for type pairs used); fixes type-mismatch bug for datatypes with `Map` fields.
-  - Remaining Boole-syntax gaps for `[T; N]`: see Gap #15.
 - **Nested `for`-loop lowering** (range-style: `for i in 0..N`)
   - Fresh Core block labels prevent inner loops from shadowing the enclosing `"for"` label; loop elimination havocs only loop-carried variables.
   - Benchmark: [`square_matrix_multiply.lean`](../StrataBooleTest/square_matrix_multiply.lean).
@@ -118,7 +117,10 @@ several that are now fully implemented; a few have moved to
   - Tests: 
     - [`struct_declaration`](../StrataBooleTest/struct_declaration.lean) 
     - [`struct_field_access`](../StrataBooleTest/FeatureRequests/struct_field_access.lean)
-
+- **Fixed-size array `#[expr]` / array literal `#[e0, e1, ..., en]` syntax** (Gap #15):
+  - **Constant / repeat initializer `#[expr]`**: Lowers to a constant-valued `Map int T` (`Map.Const expr`).
+  - **Array literal `#[x, y, z, ...]`**: Non-empty literal lowering to `Map.Const x` updated at indices `1..n-1` (`Map.put`).
+  - **Mutable write-back `arr[i] := v`**: Already supported via `Map.put`
 
 ## Semantic preservation requests
 
@@ -139,11 +141,8 @@ several that are now fully implemented; a few have moved to
 12. **Generic/category typing cleanup**: Reduce `nat`/`int`/bitvector width mismatches and generic type-shape mismatches in the type-checker.
 13. **Struct/record types with named field access**: Boole struct declarations, named/positional struct literals, typed field selectors (`s->field:T`), field updates, and nested field access are implemented. Remaining: direct Rust-style `.field` syntax.
 14. **`Option<T>` in spec functions**: Implemented. Remaining: Lean VC generation in Core for parameterized datatypes and nested constructor pattern exhaustiveness.
-15. **Fixed-size array `[T; N]` syntax** (#795): SMT backend resolved by PR #795. Remaining Boole-syntax gaps:
-    - **Repeat initializer `[expr; N]`**: `[0u32; 16]` — lower to a constant-valued Map.
-    - **Array literal `[x, y, z, ...]`**: `K32: [u32; 64] = [0x428a2f98, ...]` — compact literal syntax.
-    - **Mutable write-back `arr[i] = v`**: `block[i % 16] = new_w` — lower to `Map.put`.
-    - Note: `FieldElement51.limbs: [u64; 5]` handled by Gap #13, not this gap.
+15. **Fixed-size array `[T; N]` syntax / array literal `#[...]`** (#795): SMT backend resolved by PR #795. , and Boole array literal/update syntax (`#[...]`) implemented, mutable write back `arr[i] := v` was already supported:
+    - **Remaining**: Optional fixed-length type alias sugar `[T; N]` (currently modeled as unbounded `Map int T`).
     - Confirmed in sha256: `[u32; 64]`, `[u32; 16]`, `[u8; 64]`, `[0u32; 16]`, `K32: [u32; 64] = [...]`.
 16. **Slice types and slice indexing**: `&[T]` and `&[T; N]` — length, indexing, sub-slicing. Distinct from sequence slicing (#11): slices are runtime-sized Rust borrows. Confirmed in sha256: `blocks: &[[u8; 64]]`, `blocks[k]`, `to_u32s(&blocks[k])`.
 
@@ -205,5 +204,5 @@ The table below tracks all seeds regardless of location.
 | [`struct_field_access.lean`](../StrataBooleTest/FeatureRequests/struct_field_access.lean) | Structs and Rust-style field access (#13) | dalek-lite `field_specs.rs`, `edwards_specs.rs` | Struct operations implemented; `.field` syntax still active |
 | [`trait_spec_methods.lean`](../StrataBooleTest/FeatureRequests/trait_spec_methods.lean) | Trait / interface with spec methods (#21) | VeruSAGE-Bench Vest `SecureSpecCombinator` | Active |
 | [`option_matches.lean`](../StrataBooleTest/FeatureRequests/option_matches.lean) | `Option<T>` in spec functions (#14) | VeruSAGE-Bench Vest `SecureSpecCombinator`, `leb128` | Implemented: Boole `option`, `pair`, and `matches` lowering to testers and selectors. Lean proof-mode VC coverage and nested exhaustiveness TODO |
-| [`sha256_compact_indexed.lean`](../StrataBooleTest/FeatureRequests/sha256_compact_indexed.lean) | Iterator protocol lowering (#23), array syntax (#15), slice types (#16), `bv` rotate primitives (#28) | RustCrypto SHA-256 compact port (indexed `Sequence` encoding) | Active — all 17 VCs pass (#1075); open gaps: iterator protocol (#23), array syntax (#15), slice types (#16) |
+| [`sha256_compact_indexed.lean`](../StrataBooleTest/FeatureRequests/sha256_compact_indexed.lean) | Iterator protocol lowering (#23), array syntax (#15), slice types (#16), `bv` rotate primitives (#28) | RustCrypto SHA-256 compact port (indexed `Sequence` encoding) | Active — all 17 VCs pass (#1075); open gaps: iterator protocol (#23), slice types (#16) |
 | [`hoare_route_gaps.lean`](../StrataBooleTest/FeatureRequests/hoare_route_gaps.lean) | Gaps of the Hoare route: call of a procedure with a type parameter, `==` on a sequence, abstract type or datatype, `bool`-valued conditional, `Sequence.select` on a field of a parametric datatype | dalek-lite, run of the Hoare route over its executable functions | Active (strata-org/Strata-DDM#16, ufmg-smite/lean-smt#291) |
