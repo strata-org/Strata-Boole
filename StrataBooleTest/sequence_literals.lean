@@ -19,30 +19,48 @@ open Strata
 def sequence_literal : StrataDDM.Program :=
 #strata program Boole;
 
+function f() : int;
+
 procedure seq_literal ()
 {
   var l : Sequence int := [0,1,2,3];
   var l' : Sequence int := Sequence.of_int[0, 1, 2, 3];
+  var l'' : Sequence int := [0];
+  var x : int;
+  var l_mix : Sequence int := [0, f(), (x + 1)];
+  assert [sel_mix]: Sequence.select(l_mix, 1) == f();
+
+  var l_bool : Sequence bool := [false, true];
+  assert [sel_bool]: Sequence.select(l_bool, 1);
+
+  var l_bitvec : Sequence (bv W32) := [bv{32}(1116352408), bv{32}(1899447441), bv{32}(3049323471)];
+  assert [sel_bv]: Sequence.select(l_bitvec, 0) == bv{32}(1116352408);
+
+  assert [sel_sing]: Sequence.select(l'', 0) == 0;
   assert [eq]: l == l';
   assert [length]: Sequence.length(l) == 4;
-  assert [sel_first]: Sequence.select([0, 1, 2, 3], 3) == 3;
-  assert [sel_last]: Sequence.select([0, 1, 2, 3], 0) == 0;
+  assert [sel_first]: Sequence.select([0, 1, 2, 3], 0) == 0;
+  assert [sel_last]: Sequence.select([0, 1, 2, 3], 3) == 3;
 
   // interaction with updates
   var l_updated : Sequence int := Sequence.update(l, 1, 99);
   assert [update_val]: Sequence.select(l_updated, 1) == 99;
   assert [update_unchanged]: Sequence.select(l_updated, 0) == 0;
   assert [update_length]: Sequence.length(l_updated) == 4;
+
+  // length and elements are part of equality
+  assert [neq]: [1,2] != [1,2,3];
+  assert [neq2]: [1,2] != [1,3];
 };
 
-//--
-// taking the type of the Sequence from the first Sequence element enables cerating polymorphic sequence literals
-//-/
+
+// taking the type of the Sequence from the first Sequence element enables polymorphic sequence literals
 procedure typed_seq_lit <T>(elem1 : T, elem2 : T) returns (r : Sequence T)
 spec{
   ensures [post_len]: Sequence.length(r) == 2;
   ensures [post_sel0]: Sequence.select(r, 0) == elem1;
   ensures [post_sel1]: Sequence.select(r, 1) == elem2;
+  ensures [post_eq]: r == [elem1, elem2];
 }
 {
   var l : Sequence T := [elem1, elem2];
@@ -62,16 +80,41 @@ procedure nested_seq_lit <T>(x : T, y : T)
   assert [inner_len1]: Sequence.length(Sequence.select(nested, 1)) == 2;
   assert [nested_sel]: Sequence.select(Sequence.select(nested, 1), 0) == y;
 };
-
-procedure seq_oob_fail ()
-{
-  var l : Sequence int := [10, 20];
-  assert [oob_read]: Sequence.select(l, 2) == 0; //fails
-};
-
 #end
 
 /--info:
+Obligation: assert_sel_mix_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_mix
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_sel_bool_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_bool
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_sel_bv_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_bv
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_sel_sing_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_sing
+Property: assert
+Result: ✅ pass
+
 Obligation: eq
 Property: assert
 Result: ✅ pass
@@ -120,6 +163,14 @@ Obligation: update_length
 Property: assert
 Result: ✅ pass
 
+Obligation: neq
+Property: assert
+Result: ✅ pass
+
+Obligation: neq2
+Property: assert
+Result: ✅ pass
+
 Obligation: typed_seq_lit_post_post_sel0_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
@@ -160,6 +211,10 @@ Obligation: post_sel1
 Property: assert
 Result: ✅ pass
 
+Obligation: post_eq
+Property: assert
+Result: ✅ pass
+
 Obligation: outer_len
 Property: assert
 Result: ✅ pass
@@ -191,19 +246,36 @@ Result: ✅ pass
 Obligation: nested_sel
 Property: assert
 Result: ✅ pass
-
-Obligation: assert_oob_read_calls_Sequence.select_0
-Property: out-of-bounds access check
-Result: ❌ fail
-
-Obligation: oob_read
-Property: assert
-Result: ❓ unknown
 -/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" sequence_literal (options := .quiet)
 
+example : Strata.smtVCsCorrectBoole sequence_literal := by
+  gen_smt_vcs_boole
+  all_goals grind
 
+
+def seq_literal_neg : StrataDDM.Program :=
+#strata program Boole;
+
+procedure seq_oob_fail ()
+{
+  var l : Sequence int := [10, 20];
+  assert [oob_read]: Sequence.select(l, 2) == 0;
+};
+
+#end
+#eval show IO Unit from do
+  let rs ← Strata.Boole.verify "cvc5" seq_literal_neg (options :=.quiet)
+  for l in ["oob_read", "assert_oob_read_calls_Sequence.select_0"] do
+    unless rs.any fun r => r.obligation.label == l && (!r.isSuccess)
+    do throw (IO.userError s!"{l} unexpectedly verified")
+  for r in rs do
+    if !(["oob_read", "assert_oob_read_calls_Sequence.select_0"].contains r.obligation.label) && ! r.isSuccess
+    then throw (IO.userError s!"{r.obligation.label} did not verify")
+
+
+-- type error caught by Core's type check
 def typechecking_test : StrataDDM.Program :=
 #strata
 program Boole;
@@ -213,7 +285,6 @@ procedure bad_lit () returns () {
 };
 
 #end
-
 /--
 error: ❌ Type checking error.
 Procedure 'bad_lit': Impossible to unify (arrow int (Sequence int)) with (arrow nat _).
@@ -221,3 +292,46 @@ First mismatch: int with nat.
 -/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" typechecking_test (options := .quiet)
+
+
+-- type error caught by DDM elaborator
+/--
+error: Expression has type Sequence nat when Sequence int expected.
+-/
+#guard_msgs in
+def typechecking_test_swapped : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure bad_lit2 () returns () {
+  var a : Sequence int := [nat_fromInt(2), 1];
+};
+#end
+
+
+/--
+  Test that sequence literal syntax does not clash with existing array access
+-/
+def syntax_compat : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure syntax_compatibility () returns () {
+  var a : Map int int;
+  a[0] := 1;
+  var b : Map int int := a[1 := 2];
+  assert [compat]: b[0] == Sequence.select([a[0]], 0);
+};
+
+#end
+
+/--info:
+Obligation: assert_compat_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: compat
+Property: assert
+Result: ✅ pass-/
+#guard_msgs in
+#eval Strata.Boole.verify "cvc5" syntax_compat (options := .quiet)
