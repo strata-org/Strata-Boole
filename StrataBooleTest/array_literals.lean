@@ -9,12 +9,12 @@ import StrataBoole.MetaVerifier
 /-!
 # Array Literal Lowering and Extensional Map Equality (`=~=`)
 
-End-to-end verification tests for array literals (`#[...]`) and
+End-to-end verification tests for array literals (`#[...]`), constant maps (`mapConst<T>(e)`) and
 interaction with map extensional equality (`=~=`).
 
 - `Map int T` represents an unbounded, total function over all `int` with no inherent length.
-- An array literal `#[e0, e1, ..., en]` lowers to a constant map filled with the **first** element `e0` at all indices, updated at indices `0` through `n - 1`
-- `#[e]` lowers to a constant map returning `e` everywhere.
+- An array literal `#[e0, e1, ..., en]` lowers to a fixed base map (an uninterpreted function with no body `array_base : Map int T`) updated at indices 0 through n - 1.
+- `mapConst<K>(e)` lowers to a constant map returning `e` everywhere.
 - `=~=` checks equality across **all** integer indices (`∀ i : int, m₁[i] == m₂[i]`), not just a bounded prefix.
 
 - All checks run with `useArrayTheory` both `false` (axiomatized) and `true` (native SMT arrays).
@@ -25,31 +25,50 @@ open Strata
 positive tests for `#[...]` lowering, updates and `=~=`
 -/
 
-def repeat_init_example_pass : StrataDDM.Program :=
+def array_lit : StrataDDM.Program :=
 #strata
 program Boole;
 
 type Array := Map int int;
 
-procedure repeat_init_example_pass () returns (){
+procedure array_lit_pass () returns (){
   var a : Array := #[0, 1, 2, 3, 4];
   assert [lit_elems]: ∀ i : int . i < 5 && i >= 0 ==> a[i] == i;
 
+  var b : Map int bool := #[true, false];
+  assert b[0] && !(b[1]);
+
   assert [eq_same]: #[0, 1] =~= #[0, 1];
-  assert [eq_const]: #[0] =~= #[0, 0, 0]; // passes by design, `#[e]` lowers to a constant-valued Map
-  assert [eq_const2]: #[1,2] =~= #[1,2,1]; // same here, base map is constant mapping to `1`
   assert [update_lit]: #[1,2,3][1 := 9] =~= #[1,9,3];
 
   assert [not_eq]: #[1,2][1] != #[1,3][1];
+};
 
+procedure array_const () returns (){
   // constant array / map
-  var a_const : Array := #[1];
+  var a_const : Array := mapConst<int>(1);
   assert [const_elems]: ∀ i : int . a_const[i] == 1;
+
+  assert [const_upd]: mapConst<int>(0)[0 := 5] =~= mapConst<int>(0)[0 := 5];
+
+  var m : Map bool int := mapConst<bool>(42);
+  assert [const_bool]: m[true] == 42 && m[false] == 42;
+};
+
+procedure array_oob_comp () returns (){
+  assert [eq_oob]: #[5,6][2] == #[9][2]; // passes due to elements out of bounds mapping to the same base map
+  assert [neq_lit]: #[5,6][0] != #[9][0];
+  assert [neg_oob]: #[5, 6][-1] == #[9][-1];
+};
+
+procedure nested_array () {
+  var grid : Map int (Map int int) := #[#[1, 2], #[3, 4]];
+  assert [nested_comp]: grid[0][1] == 2;
 };
 
 #end
 
-theorem repeat_init_example_correct : Strata.smtVCsCorrectBoole repeat_init_example_pass := by
+theorem array_lit_pass : Strata.smtVCsCorrectBoole array_lit := by
   gen_smt_vcs_boole
   all_goals (try grind)
 
@@ -59,15 +78,11 @@ Obligation: lit_elems
 Property: assert
 Result: ✅ pass
 
+Obligation: assert_0_1245
+Property: assert
+Result: ✅ pass
+
 Obligation: eq_same
-Property: assert
-Result: ✅ pass
-
-Obligation: eq_const
-Property: assert
-Result: ✅ pass
-
-Obligation: eq_const2
 Property: assert
 Result: ✅ pass
 
@@ -82,9 +97,33 @@ Result: ✅ pass
 Obligation: const_elems
 Property: assert
 Result: ✅ pass
+
+Obligation: const_upd
+Property: assert
+Result: ✅ pass
+
+Obligation: const_bool
+Property: assert
+Result: ✅ pass
+
+Obligation: eq_oob
+Property: assert
+Result: ✅ pass
+
+Obligation: neq_lit
+Property: assert
+Result: ✅ pass
+
+Obligation: neg_oob
+Property: assert
+Result: ✅ pass
+
+Obligation: nested_comp
+Property: assert
+Result: ✅ pass
 -/
 #guard_msgs in
-#eval Strata.Boole.verify "cvc5" repeat_init_example_pass (options := {Core.VerifyOptions.quiet with useArrayTheory := false})
+#eval Strata.Boole.verify "cvc5" array_lit (options := {Core.VerifyOptions.quiet with useArrayTheory := false})
 
 /--
 info:
@@ -92,15 +131,11 @@ Obligation: lit_elems
 Property: assert
 Result: ✅ pass
 
+Obligation: assert_0_1245
+Property: assert
+Result: ✅ pass
+
 Obligation: eq_same
-Property: assert
-Result: ✅ pass
-
-Obligation: eq_const
-Property: assert
-Result: ✅ pass
-
-Obligation: eq_const2
 Property: assert
 Result: ✅ pass
 
@@ -115,14 +150,40 @@ Result: ✅ pass
 Obligation: const_elems
 Property: assert
 Result: ✅ pass
+
+Obligation: const_upd
+Property: assert
+Result: ✅ pass
+
+Obligation: const_bool
+Property: assert
+Result: ✅ pass
+
+Obligation: eq_oob
+Property: assert
+Result: ✅ pass
+
+Obligation: neq_lit
+Property: assert
+Result: ✅ pass
+
+Obligation: neg_oob
+Property: assert
+Result: ✅ pass
+
+Obligation: nested_comp
+Property: assert
+Result: ✅ pass
 -/
 #guard_msgs in
-#eval Strata.Boole.verify "cvc5" repeat_init_example_pass (options := {Core.VerifyOptions.quiet with useArrayTheory := true})
+#eval Strata.Boole.verify "cvc5" array_lit (options := {Core.VerifyOptions.quiet with useArrayTheory := true})
 
 /-!
  Negative and boundary tests for `=~=` on unconstrained (`var`) maps:
 - `non_det1`, `upd_nondet`, `base_neq`: Unprovable (`fail`/`unknown`) because
   `var` maps are unconstrained outside explicitly updated indices.
+- `neq_const`, `neq_const2`, `oob_unconstrained`: Unprovable because out-of-bounds
+  indices map to the uninterpreted `array_base`.
 - `prefix_ptwise`, `prefix_const`: Pointwise equality (`==`) at constrained indices succeeds.
 -/
 def nondet_map_equality : StrataDDM.Program :=
@@ -149,6 +210,12 @@ procedure base_map_incompatible () returns (){
   assert [base_neq]: c =~= #[0];
 };
 
+procedure oob_unconstrained () returns (){
+  assert [neq_const]: #[0] =~= #[0, 0, 0];
+  assert [neq_const2]: #[1,2] =~= #[1,2,1];
+  assert [oob_val]: #[0][1] == 0;
+};
+
 procedure nondet_prefix () returns () {
   var c : Map int int;
   var d : Map int int;
@@ -162,20 +229,20 @@ procedure nondet_prefix () returns () {
 
 #eval show IO Unit from do
   let rs ← Strata.Boole.verify "cvc5" nondet_map_equality (options := {Core.VerifyOptions.quiet with useArrayTheory := false})
-  for l in ["non_det1", "upd_nondet", "base_neq"] do
+  for l in ["non_det1", "upd_nondet", "base_neq", "neq_const", "neq_const2", "oob_val"] do
     unless rs.any fun r => r.obligation.label == l && (!r.isSuccess)
     do throw (IO.userError s!"{l} unexpectedly verified")
   for r in rs do
-    if !(["non_det1", "upd_nondet", "base_neq"].contains r.obligation.label) && ! r.isSuccess
+    if !(["non_det1", "upd_nondet", "base_neq", "neq_const", "neq_const2", "oob_val"].contains r.obligation.label) && ! r.isSuccess
     then throw (IO.userError s!"{r.obligation.label} did not verify")
 
 #eval show IO Unit from do
   let rs ← Strata.Boole.verify "cvc5" nondet_map_equality (options := {Core.VerifyOptions.quiet with useArrayTheory := true})
-  for l in ["non_det1", "upd_nondet", "base_neq"] do
+  for l in ["non_det1", "upd_nondet", "base_neq", "neq_const", "neq_const2", "oob_val"] do
     unless rs.any fun r => r.obligation.label == l && (!r.isSuccess)
     do throw (IO.userError s!"{l} unexpectedly verified")
   for r in rs do
-    if !(["non_det1", "upd_nondet", "base_neq"].contains r.obligation.label) && ! r.isSuccess
+    if !(["non_det1", "upd_nondet", "base_neq", "neq_const", "neq_const2", "oob_val"].contains r.obligation.label) && ! r.isSuccess
     then throw (IO.userError s!"{r.obligation.label} did not verify")
 
 

@@ -952,16 +952,20 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
     | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
       let vals ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
       return vals.foldl (fun acc v => mkCoreApp Core.seqBuildOp [acc, v]) base
+  | .map_const _ kTy vTy v =>
+    let vTy ← toCoreMonoType vTy
+    let kTy ← toCoreMonoType kTy
+    let mapConstTy := LMonoTy.mkArrow vTy [Core.mapTy kTy vTy]
+    return mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [← toCoreExpr v]
   | .array_lit _ ty first rest  =>
-    let e ← toCoreExpr first
-    let ty ← toCoreMonoType ty
-    let mapConstTy := LMonoTy.mkArrow ty [Core.mapTy .int ty]
-    let base := mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [e]
+    let baseTy := Core.mapTy .int (← toCoreMonoType ty)
+    let base := mkCoreApp (.op booleLoc (mkIdent "$array_base") (some baseTy)) []
+    let base' := mkCoreApp Core.mapUpdateOp [base, .intConst booleLoc 0, ← toCoreExpr first]
     match rest with
-    | ⟨_, none⟩  => return base
-    | ⟨ _, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
+    | ⟨_, none⟩  => return base'
+    | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
       let es ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
-      return (es.zipIdx 1).foldl (fun map (e, i) => mkCoreApp Core.mapUpdateOp [map, .intConst booleLoc (Int.ofNat i), e]) base
+      return (es.zipIdx 1).foldl (fun map (e, i) => mkCoreApp Core.mapUpdateOp [map, .intConst booleLoc (Int.ofNat i), e]) base'
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
@@ -2004,6 +2008,16 @@ private def lMonoTyHasNatOrPos : Lambda.LMonoTy → Bool
 private def coreProgUsesNatOrPos (cp : Core.Program) : Bool :=
   coreProgUsesDt cp lMonoTyHasNatOrPos natOpNames
 
+-- Uninterpreted polymorphic base map `array_base<T>() : Map int T` used as the
+-- base map when lowering array literals `#[e0, e1, ..., en-1]`
+def arrayBaseFunc : List Core.Decl := [.func {
+  name := "$array_base"
+  typeArgs := ["T"]
+  inputs := []
+  output := Core.mapTy .int (.ftvar "T")
+  body := none
+} .empty]
+
 /-- Prepend the binary nat, pair and option libraries to a Core program that uses grammar-level `nat`/`pos`/`pair`/`option`.
     Skipped when the user declared `nat`/`pos`/`pair`/`option` themselves (the global context takes
     precedence) and when the program does not mention them, so unrelated programs get no
@@ -2018,6 +2032,10 @@ def withDtPreambles (gctx : StrataDDM.GlobalContext) (cp : Core.Program) : Core.
   let hasUserPairDecl := (gctx.findIndex? "pair").isSome
   let cp := if hasUserPairDecl || !usesPair then cp
   else { cp with decls := pairCorePreamble ++ cp.decls }
+
+  let usesMap := coreProgUsesDt cp (lMonoTyHasDt "Map") []
+  let cp := if usesMap then {cp with decls := arrayBaseFunc ++ cp.decls}
+  else cp
 
   let usesOption := coreProgUsesDt cp (lMonoTyHasDt "option") optionOpNames
   let hasUserOptionDecl := (gctx.findIndex? "option").isSome

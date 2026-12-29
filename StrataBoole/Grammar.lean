@@ -216,6 +216,7 @@ fn seq_subrange (A : Type, s : Sequence A, lo : int, hi : int) : Sequence A =>
 category LiteralListRest;
 op lit_rest(@[nonempty] rest : CommaSepBy Expr) : LiteralListRest => ", " rest:0;
 fn seq_lit (T : Type, expr : T, rest : Option LiteralListRest) : Sequence T => "[" expr:0 rest "]";
+fn array_lit (T : Type, expr : T, rest : Option LiteralListRest) : Map int T => "#[" expr rest "]";
 
 // -- Option
 fn option_some   (T: Type, elem: T)   : option T => "some(" elem ")";
