@@ -103,3 +103,4 @@ import StrataBooleTest.matches_expr
 import StrataBooleTest.variable_bind_test_getbvarexpr
 import StrataBooleTest.struct_declaration
 import StrataBooleTest.struct_field_update
+import StrataBooleTest.sequence_literals
