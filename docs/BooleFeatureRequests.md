@@ -56,8 +56,10 @@ several that are now fully implemented; a few have moved to
   - Benchmarks: [`seq_slicing.lean`](../StrataBooleTest/FeatureRequests/seq_slicing.lean), [`seq_empty_literal.lean`](../StrataBooleTest/FeatureRequests/seq_empty_literal.lean).
 - **Sequence literals `[e0, e1, ..., en]`**
   - `[e0, ..., en]` lowers to a left fold of `Sequence.build` over `Sequence.empty<T>`. The element type is taken from the first element (`T` in `seq_lit`), so polymorphic literals such as `[x, y]` with `x : T` work.
-  - Remaining gaps: empty literal `[]` not possible, as type cannot be inferred.
-  - Tests: [`sequence_literal.lean`](../StrataBooleTest/sequence_literals.lean).
+  - Remaining gaps: 
+    - Empty literal `[]` not possible, as type cannot be inferred.
+    - A literal cannot start a statement that accepts an optional label. (`assert [x] == [x]`, `requires`, `ensures`), because `[` is parsed as the beginning of a label. workarounds: parenthesized literal `assert ([x] == [x])` or supplying the label `assert [lbl]: [x] == [x];`
+  - Tests: [`sequence_literals.lean`](../StrataBooleTest/sequence_literals.lean).
 - **Inline `let`-block postconditions**
   - `ensures ({ let x = e; ... })` now lowers correctly; enables dalek-lite's `mul_clamped` postcondition style.
   - Benchmark: [`embedded_postcondition.lean`](../StrataBooleTest/embedded_postcondition.lean).

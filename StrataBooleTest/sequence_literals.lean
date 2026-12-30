@@ -27,14 +27,20 @@ procedure seq_literal ()
   var l' : Sequence int := Sequence.of_int[0, 1, 2, 3];
   var l'' : Sequence int := [0];
   var x : int;
-  var l_mix : Sequence int := [0, f(), (x + 1)];
+  var l_mix : Sequence int := [0 + 1, f(), x + 1];
   assert [sel_mix]: Sequence.select(l_mix, 1) == f();
+  assert [sel_mix2]: Sequence.select(l_mix, 2) == x + 1;
 
-  var l_bool : Sequence bool := [false, true];
+  var l_bool : Sequence bool := [false, true, x == 2];
   assert [sel_bool]: Sequence.select(l_bool, 1);
+  assert [sel_bool2]: Sequence.select(l_bool, 2) == (x == 2);
 
   var l_bitvec : Sequence (bv W32) := [bv{32}(1116352408), bv{32}(1899447441), bv{32}(3049323471)];
   assert [sel_bv]: Sequence.select(l_bitvec, 0) == bv{32}(1116352408);
+
+  // workarounds for optional label syntax clash
+  assert ([1] == [1]);
+  assert [lbl]: [x] == [x];
 
   assert [sel_sing]: Sequence.select(l'', 0) == 0;
   assert [eq]: l == l';
@@ -82,12 +88,21 @@ procedure nested_seq_lit <T>(x : T, y : T)
 };
 #end
 
-/--info:
+/--
+info:
 Obligation: assert_sel_mix_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
 Obligation: sel_mix
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_sel_mix2_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_mix2
 Property: assert
 Result: ✅ pass
 
@@ -99,11 +114,27 @@ Obligation: sel_bool
 Property: assert
 Result: ✅ pass
 
+Obligation: assert_sel_bool2_calls_Sequence.select_0
+Property: out-of-bounds access check
+Result: ✅ pass
+
+Obligation: sel_bool2
+Property: assert
+Result: ✅ pass
+
 Obligation: assert_sel_bv_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
 Obligation: sel_bv
+Property: assert
+Result: ✅ pass
+
+Obligation: assert_0_1208
+Property: assert
+Result: ✅ pass
+
+Obligation: lbl
 Property: assert
 Result: ✅ pass
 
@@ -335,3 +366,20 @@ Property: assert
 Result: ✅ pass-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" syntax_compat (options := .quiet)
+
+
+-- A literal cannot start a statement that has an optional label.
+-- avoid this issue with `assert ([x] == [x]);`
+/--
+error: unexpected token ']'; expected ']:'
+-/
+#guard_msgs in
+def syntax_incompat : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure syntax_incompatibility () returns () {
+  assert [x] == [x];
+};
+
+#end
