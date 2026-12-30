@@ -145,7 +145,7 @@ The rules and tactics are in `StrataBoole/HoareLogic/Hoare/`.
 | B6 | **Calls of a procedure with a body.** Strata has the rule (`Procedure.call_of_contract`); the tactics do not use it yet | 6 | open |
 | B7 | **Reading a program from a file.** Lean's `#strata` block takes 14 s at the median and up to 40 minutes, and 10 programs do not finish. Read from a file, all 1,009 are accepted, but Boole has no command for this yet | 12 | open |
 | B8 | **`%` by a variable whose value `hoare_lift` has not read yet** is an error. #41 may fix this; the four functions have not been run again | 4 | open |
-| B9 | **A caller does not learn a callee's `free ensures`.** Strata-Rust marks the postconditions of a callee without a body as `free`. Strata's semantics assumes them after a call, but the call rule in `Call.lean` passes on only the others | 446 | open |
+| B9 | **A caller does not learn a callee's `free ensures`.** Strata-Rust marks the postconditions of a callee without a body as `free`. Strata's semantics assumes them after a call, but the call rule in `Call.lean` passed on only the others. The rule is now proved from the semantics and gives all of them | 446 | [PR #45](https://github.com/strata-org/Strata-Boole/pull/45) |
 | B10 | **A quantifier used as a Boolean**, such as one side of an equivalence in vstd's typing axioms for sequences | see finding 3 | [PR #41](https://github.com/strata-org/Strata-Boole/pull/41) |
 | B11 | **Other goals that `smt` cannot read:** a conditional of type `bool`, a function passed as an argument, and a bit-vector variable in a program without functions or abstract types. Examples are in `StrataBooleTest/FeatureRequests/hoare_route_gaps.lean` | not counted | open |
 | B12 | **Bit-vector operators are not lifted.** See [Bit-vectors](#bit-vectors) | needed for R8 | open |
@@ -189,8 +189,8 @@ proof, so such a function would not count as proved here.
 ## Order of work
 
 1. **B3, B4, B10** (PR #41): the first obstacle for most goals that reach `smt`.
-2. **B9 and R1**: 888 of the 973 functions call something whose contract is missing or not passed
-   on. Few of them can be proved before both are done.
+2. **B9** (PR #45) **and R1**: 888 of the 973 functions call something whose contract is missing
+   or not passed on. Few of them can be proved before both are done.
 3. **D3**, which brings **S1**: many of the goals that #41 makes readable contain `%`.
 4. **B1, B2, R2**: the cost of the 505 functions that stop in `hoare_vcs` and `hoare_lift`.
 5. **B5, B6, B7**.
