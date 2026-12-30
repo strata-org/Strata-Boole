@@ -959,7 +959,7 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
     return mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [← toCoreExpr v]
   | .array_lit _ ty first rest  =>
     let baseTy := Core.mapTy .int (← toCoreMonoType ty)
-    let base := mkCoreApp (.op booleLoc (mkIdent "$array_base") (some baseTy)) []
+    let base := .op booleLoc (mkIdent "$__array_base") (some baseTy)
     let base' := mkCoreApp Core.mapUpdateOp [base, .intConst booleLoc 0, ← toCoreExpr first]
     match rest with
     | ⟨_, none⟩  => return base'
@@ -2011,7 +2011,7 @@ private def coreProgUsesNatOrPos (cp : Core.Program) : Bool :=
 -- Uninterpreted polymorphic base map `array_base<T>() : Map int T` used as the
 -- base map when lowering array literals `#[e0, e1, ..., en-1]`
 def arrayBaseFunc : List Core.Decl := [.func {
-  name := "$array_base"
+  name := "$__array_base"
   typeArgs := ["T"]
   inputs := []
   output := Core.mapTy .int (.ftvar "T")

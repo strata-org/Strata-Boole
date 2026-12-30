@@ -117,12 +117,12 @@ several that are now fully implemented; a few have moved to
   - Tests: 
     - [`struct_declaration`](../StrataBooleTest/struct_declaration.lean) 
     - [`struct_field_access`](../StrataBooleTest/FeatureRequests/struct_field_access.lean)
-- **Fixed-size array `mapConst<K>(v)` / array literal `#[e0, e1, ..., en]` syntax** (Gap #15):
+- **Constant map / array `mapConst<K>(v)` and array literal `#[e0, e1, ..., en]` syntax** (Gap #15):
   - **Constant / repeat initializer `mapConst<K>(v)`**:
-    - Uses Core's `mapConst<K>(v)` directly, lowers to `Map K T` (`Map.Const v`), `T` is inferred from `v`
+    - Uses Core's `mapConst<K>(v)` directly, lowers to `Map K T` (`Map.Const v`), `T` is inferred from `v` 
   - **Array literal `#[x, y, z, ...]`**: 
     - Non-empty literal lowering to an uninterpreted base map updated at indices `0..n-1` (`Map.put`)
-    - Base map `array_base : Map int T` injected in the preamble only when the `Map` type is used
+    - Base map `$__array_base : Map int T` injected in the preamble only when the `Map` type is used
     - Out-of-bounds indices are provably equal across literals (`a[i] == b[i]`), concrete values outside `0..n-1` are unspecified.
   - **Mutable write-back `arr[i] := v`**: Already supported via `Map.put`
   - Test: [`array_literals`](../StrataBooleTest/array_literals.lean)
@@ -146,9 +146,10 @@ several that are now fully implemented; a few have moved to
 12. **Generic/category typing cleanup**: Reduce `nat`/`int`/bitvector width mismatches and generic type-shape mismatches in the type-checker.
 13. **Struct/record types with named field access**: Boole struct declarations, named/positional struct literals, typed field selectors (`s->field:T`), field updates, and nested field access are implemented. Remaining: direct Rust-style `.field` syntax.
 14. **`Option<T>` in spec functions**: Implemented. Remaining: Lean VC generation in Core for parameterized datatypes and nested constructor pattern exhaustiveness.
-15. **Fixed-size array `[T; N]` syntax / array literal `#[...]`** (#795): SMT backend resolved by PR #795., and Boole array literal/update syntax (`#[...]`) implemented, mutable write back `arr[i] := v` was already supported:
+15. **Fixed-size array `[T; N]` syntax / array literal `#[...]`** (#795): SMT backend resolved by PR #795., array literal (`#[...]`) and constant map (`mapConst<K>(v)`) implemented, mutable write back `arr[i] := v` was already supported:
     - **Remaining**: Optional fixed-length type alias sugar `[T; N]` (currently modeled as unbounded `Map int T`).
     - Confirmed in sha256: `[u32; 64]`, `[u32; 16]`, `[u8; 64]`, `[0u32; 16]`, `K32: [u32; 64] = [...]`.
+    - Note: `FieldElement51.limbs: [u64; 5]` handled by Gap #13, not this gap.
 16. **Slice types and slice indexing**: `&[T]` and `&[T; N]` — length, indexing, sub-slicing. Distinct from sequence slicing (#11): slices are runtime-sized Rust borrows. Confirmed in sha256: `blocks: &[[u8; 64]]`, `blocks[k]`, `to_u32s(&blocks[k])`.
 29. **`Set T` is reserved but unusable**: `Set` is one of Strata's known type names, so a Boole program cannot declare a `Set` of its own (`type Set (T : Type);` is rejected as reserved), and `Grammar.lean` provides no `Set` type former to use instead. A program needing sets must declare an abstract type under a different name; [`sha256_compact_indexed.lean`](../StrataBooleTest/FeatureRequests/sha256_compact_indexed.lean) uses `AbstractSet` for this reason. Either expose `Set` in the grammar, or stop reserving the name.
 
