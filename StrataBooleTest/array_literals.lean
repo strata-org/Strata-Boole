@@ -39,6 +39,10 @@ procedure array_lit_pass () returns (){
   var b : Map int bool := #[true, false];
   assert [bool_elems]: b[0] && !(b[1]);
 
+  var x : int := 2;
+  var c : Array := #[x * 1, x + 1];
+  assert [lit_mix]: c[1] == 3;
+
   assert [eq_same]: #[0, 1] =~= #[0, 1];
   assert [update_lit]: #[1,2,3][1 := 9] =~= #[1,9,3];
 
@@ -74,6 +78,10 @@ Property: assert
 Result: ✅ pass
 
 Obligation: bool_elems
+Property: assert
+Result: ✅ pass
+
+Obligation: lit_mix
 Property: assert
 Result: ✅ pass
 
@@ -115,6 +123,10 @@ Property: assert
 Result: ✅ pass
 
 Obligation: bool_elems
+Property: assert
+Result: ✅ pass
+
+Obligation: lit_mix
 Property: assert
 Result: ✅ pass
 
@@ -269,3 +281,25 @@ procedure empty_lit (){
 };
 
 #end
+
+def lit_in_axiom : StrataDDM.Program :=
+#strata program Boole;
+
+axiom [ax]: #[1, 2][2] == 42;
+
+procedure a () {
+  assert [t]: #[1, 2][2] == 42;
+};
+
+#end
+/--info:
+Obligation: t
+Property: assert
+Result: ✅ pass
+-/
+#guard_msgs in
+#eval Strata.Boole.verify "cvc5" lit_in_axiom (options := .quiet)
+
+theorem lit_in_axiom_correct : Strata.smtVCsCorrectBoole lit_in_axiom := by
+  gen_smt_vcs_boole
+  all_goals grind

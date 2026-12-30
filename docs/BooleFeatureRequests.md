@@ -122,7 +122,7 @@ several that are now fully implemented; a few have moved to
     - Uses Core's `mapConst<K>(v)` directly, lowers to `Map K T` (`Map.Const v`), `T` is inferred from `v` 
   - **Array literal `#[x, y, z, ...]`**: 
     - Non-empty literal lowering to an uninterpreted base map updated at indices `0..n-1` (`Map.put`)
-    - Base map `$__array_base : Map int T` injected in the preamble only when the `Map` type is used
+    - Base map `$__array_base : Map int T` is injected in the preamble when an array literal is used  
     - Out-of-bounds indices are provably equal across literals (`a[i] == b[i]`), concrete values outside `0..n-1` are unspecified.
   - **Mutable write-back `arr[i] := v`**: Already supported via `Map.put`
   - Test: [`array_literals`](../StrataBooleTest/array_literals.lean)

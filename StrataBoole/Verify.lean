@@ -60,6 +60,7 @@ structure TranslateState where
       classification. -/
   globalVarTypes : Std.HashMap String Lambda.LMonoTy := {}
   ctorTypes : Std.HashMap String (Lambda.LDatatype Unit) := {}
+  usesArrayLit : Bool := false
 
 abbrev TranslateM := StateT TranslateState (Except Message)
 
@@ -958,6 +959,7 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
     let mapConstTy := LMonoTy.mkArrow vTy [Core.mapTy kTy vTy]
     return mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [← toCoreExpr v]
   | .array_lit _ ty first rest  =>
+    modify fun s => { s with usesArrayLit := true }
     let baseTy := Core.mapTy .int (← toCoreMonoType ty)
     let base := .op booleLoc (mkIdent "$__array_base") (some baseTy)
     let base' := mkCoreApp Core.mapUpdateOp [base, .intConst booleLoc 0, ← toCoreExpr first]
@@ -1609,6 +1611,17 @@ def formatProgram (prog : Boole.Program) (gctx : GlobalContext) (dialects : Dial
   }
   (mformat (ArgF.op prog.toAst) ctx state).format
 
+-- Uninterpreted polymorphic base map `array_base<T>() : Map int T` used as the
+-- base map when lowering array literals `#[e0, e1, ..., en-1]`
+def arrayBaseFunc : List Core.Decl := [.func {
+  name := "$__array_base"
+  typeArgs := ["T"]
+  inputs := []
+  output := Core.mapTy .int (.ftvar "T")
+  body := none
+} .empty]
+
+
 def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : String := "") : Except Message Core.Program := do
   match p with
   | .prog _ ⟨_, cmds⟩ =>
@@ -1647,6 +1660,7 @@ def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : S
     }
     let act : TranslateM Core.Program := do
       let decls := (← cmds.mapM toCoreDecls).toList.flatten
+      let decls := if (← get).usesArrayLit then arrayBaseFunc ++ decls else decls
       return { decls := decls }
     act.run' init
 
@@ -2008,16 +2022,6 @@ private def lMonoTyHasNatOrPos : Lambda.LMonoTy → Bool
 private def coreProgUsesNatOrPos (cp : Core.Program) : Bool :=
   coreProgUsesDt cp lMonoTyHasNatOrPos natOpNames
 
--- Uninterpreted polymorphic base map `array_base<T>() : Map int T` used as the
--- base map when lowering array literals `#[e0, e1, ..., en-1]`
-def arrayBaseFunc : List Core.Decl := [.func {
-  name := "$__array_base"
-  typeArgs := ["T"]
-  inputs := []
-  output := Core.mapTy .int (.ftvar "T")
-  body := none
-} .empty]
-
 /-- Prepend the binary nat, pair and option libraries to a Core program that uses grammar-level `nat`/`pos`/`pair`/`option`.
     Skipped when the user declared `nat`/`pos`/`pair`/`option` themselves (the global context takes
     precedence) and when the program does not mention them, so unrelated programs get no
@@ -2032,10 +2036,6 @@ def withDtPreambles (gctx : StrataDDM.GlobalContext) (cp : Core.Program) : Core.
   let hasUserPairDecl := (gctx.findIndex? "pair").isSome
   let cp := if hasUserPairDecl || !usesPair then cp
   else { cp with decls := pairCorePreamble ++ cp.decls }
-
-  let usesMap := coreProgUsesDt cp (lMonoTyHasDt "Map") []
-  let cp := if usesMap then {cp with decls := arrayBaseFunc ++ cp.decls}
-  else cp
 
   let usesOption := coreProgUsesDt cp (lMonoTyHasDt "option") optionOpNames
   let hasUserOptionDecl := (gctx.findIndex? "option").isSome
