@@ -12,10 +12,13 @@ A `free ensures` of a procedure is not checked on its body: it gives no goal, as
 obligation on the solver path. `Keep` has one that its body does not meet, and its contract is
 proved.
 
-At a call the two paths differ. Strata's rule for a call asks for every `requires` of the callee
-and gives every `ensures` that is not `free`. So `Use` has a goal for the `free requires` of
-`Inc`, which the solver path does not check. Its own `ensures` does not follow, since the
-`free ensures` of `Inc` is not a hypothesis; the solver path assumes it. -/
+A call of a procedure without a body assumes every `ensures` of the callee, the `free` ones
+included, as the solver path does. `Twice` needs the `free ensures` of `Inc`, and its contract
+is proved.
+
+A `free requires` is where the two paths differ: the rule for a call asks for every `requires`
+of the callee, so `Use` has a goal for the `free requires` of `Inc`, which the solver path does
+not check. Its own `ensures` follows from the `free ensures` of `Inc` and leaves no goal. -/
 
 namespace Strata.BooleTest.Free
 
@@ -48,9 +51,19 @@ spec {
 {
   call m := Inc(n);
 };
+
+procedure Twice (n : int) returns (m : int)
+spec {
+  requires [range]: 0 <= n && n <= 5;
+  ensures [res]: m >= 2;
+}
+{
+  call m := Inc(n);
+};
 #end
 
 boole_prove freePgm Keep
+boole_prove freePgm Twice
 
 /--
 error: unsolved goals
@@ -63,13 +76,6 @@ case small
 n : Int
 hlo : n ≤ 5
 ⊢ n ≤ 100
-
-case res
-n : Int
-hlo : n ≤ 5
-m : Int
-hbigger : m > n
-⊢ m ≥ 2
 -/
 #guard_msgs in
 example (params : Core.Logic.InitEnvWFParams) :
@@ -78,8 +84,8 @@ example (params : Core.Logic.InitEnvWFParams) :
   all_goals hoare_vcs
   all_goals hoare_lift
 
-/-! The solver path: one obligation for `Keep`; for `Use`, the `requires` of `Inc` that is not
-`free`, and its `ensures`, which passes. -/
+/-! The solver path: one obligation for `Keep`; for `Use` and for `Twice`, the `requires` of
+`Inc` that is not `free`, and their `ensures`, which passes. -/
 
 /--
 info:
@@ -94,6 +100,14 @@ Result: ✅ pass
 Obligation: res
 Property: assert
 Result: ✅ pass
+
+Obligation: $__callElimAssert_small_9
+Property: assert
+Result: ✅ pass
+
+Obligation: res
+Property: assert
+Result: ✅ pass
 -/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" freePgm (options := .quiet)
@@ -101,5 +115,9 @@ Result: ✅ pass
 /-- info: 'Strata.BooleTest.Free.freePgm.Keep_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms freePgm.Keep_contract
+
+/-- info: 'Strata.BooleTest.Free.freePgm.Twice_contract' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms freePgm.Twice_contract
 
 end Strata.BooleTest.Free

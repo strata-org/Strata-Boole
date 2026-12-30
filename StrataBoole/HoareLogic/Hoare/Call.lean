@@ -9,17 +9,21 @@ public import StrataBoole.HoareLogic.Hoare.Contract
 public import Strata.Languages.Core.Logic.HoareCall
 public import Strata.Languages.Core.Analysis.ProcedureCorrectnessProps
 import Strata.Languages.Core.ProcedureProps
+import Strata.Languages.Core.StatementSemanticsProps
 import all Strata.DL.Lambda.LTy
 
 /-! # Calls
 
 `Procedure.call_of_contract` gives a triple for a call from the callee's contract. Its triple is
 over the factory visible at the callee, and it asks, besides the contract, that every run of the
-callee's body writes only its outputs and leaves them typed.
+callee's body writes only its outputs and leaves them typed. What it gives at the callee's exit
+is the `ensures` clauses that are not `free`.
 
-`call_wp_abstract` is that rule for a callee without a body, in `wp` form and over the factory
-visible at the caller. An abstract procedure has no run, so the two conditions on its body hold,
-and it meets its contract by definition: the contract is trusted. The two factories agree when
+`call_wp_abstract` is the rule for a callee without a body, in `wp` form and over the factory
+visible at the caller. The call of such a callee does not run a body: it checks the `requires`,
+havocs the outputs and assumes every `ensures`, the `free` ones included
+(`EvalCmdExtE.call_abstract_sem`). So the rule gives all of them at the callee's exit
+(`calleeEnsures`), and is proved from the semantics of the call. The two factories agree when
 no function or datatype is declared between the callee and the caller
 (`factoryBeforeProcedure_eq_of_visible`), whichever is declared first. The axioms visible to a
 callee declared later are those of the caller when no axiom is declared between the two
@@ -145,9 +149,17 @@ theorem contractTriple_abstract (p : Core.Program) (params : InitEnvWFParams)
   ⟨proc, hproc, Core.Procedure.forall_instance_of_typeArgs_nil hmono
     ⟨hchecksTyped, by rw [hbody]; trivial⟩⟩
 
+/-- Every `ensures` of a procedure, the `free` ones included, read over `factory`. A call of a
+procedure without a body assumes all of them. -/
+@[expose] def calleeEnsures (factory : Lambda.Factory Core.CoreLParams) (proc : Core.Procedure)
+    (ρ : Imperative.Env Core.Expression) : Prop :=
+  ∀ (label : Core.CoreLabel) (check : Core.Procedure.Check),
+    (label, check) ∈ proc.spec.postconditions.toList →
+    Procedure.checkAsPredicate factory ρ label check
+
 /-- Weakest precondition of a call of `proc`, the procedure `procName` of `p`. At every callee
 frame the call can enter with, the callee's precondition and the axioms visible to it hold; and
-`Q` holds at every store the call can exit with, given the callee's postcondition and typed
+`Q` holds at every store the call can exit with, given every `ensures` of the callee and typed
 outputs at a callee store that agrees with the entry frame outside the outputs. -/
 @[expose] def wpCall (p : Core.Program) (procName : String) (proc : Core.Procedure)
     (callArgs : List (Imperative.CallArg Core.Expression)) (Q : Pred) : Pred :=
@@ -158,7 +170,7 @@ outputs at a callee store that agrees with the entry frame outside the outputs. 
         Core.Specification.AxiomsBeforeProcedureDecl procName p
           { store := σAO, factory := ρ₀.factory }) ∧
     (∀ (ρ' : Imperative.Env Core.Expression) (σ' σAO : Core.CoreStore),
-      Procedure.contractPost (p.factoryBeforeProcedure procName) proc ρ' →
+      calleeEnsures (p.factoryBeforeProcedure procName) proc ρ' →
       Procedure.outputAsPredicate proc ρ' →
       ρ'.factory = ρ₀.factory →
       Imperative.Calls.CallEntry ρ₀.factory ρ₀.store proc callArgs σAO →
@@ -166,14 +178,31 @@ outputs at a callee store that agrees with the entry frame outside the outputs. 
       Imperative.Calls.CallExit ρ₀.factory ρ₀.store proc callArgs ρ'.store σ' →
       Q { ρ₀ with store := σ' })
 
-/-- A call of a procedure without a body, from inside the procedure `caller`. -/
+/-- A havoc keeps the declared sort of every variable. -/
+private theorem sortAt_of_havocVars {fac : Core.Expression.Factory} {σ σ' : Core.CoreStore}
+    {xs : List Core.Expression.Ident} (h : Imperative.Calls.HavocVars fac σ xs σ') :
+    ∀ id ty, (∃ v, σ id = some v ∧ Procedure.valueHasType ty v) →
+      ∃ v, σ' id = some v ∧ Procedure.valueHasType ty v := by
+  induction h with
+  | update_none => exact fun _ _ h => h
+  | @update_some τ x v τ' _ _ _ hu hst _ ih =>
+    intro id ty ⟨w, hw, hty⟩
+    refine ih id ty ?_
+    obtain ⟨_, hx', hfr⟩ := hu
+    rcases Classical.em (x = id) with rfl | hne
+    · obtain ⟨prev, ty', hprev, ⟨-, hp⟩, ⟨-, hv⟩⟩ := hst
+      cases hprev.symm.trans hw
+      exact ⟨v, hx', (Option.some.inj (hv.symm.trans hp)).trans hty⟩
+    · exact ⟨w, (hfr id hne).trans hw, hty⟩
+
+/-- A call of a procedure without a body, from inside the procedure `caller`. The call checks
+the callee's `requires` at the entry frame, havocs the outputs and assumes every `ensures`. -/
 theorem call_wp_abstract (p : Core.Program) (params : InitEnvWFParams) (caller procName : String)
     {tyArgs : Option (List Core.Expression.Ty)}
     (callArgs : List (Imperative.CallArg Core.Expression))
     (md : Imperative.MetaData Core.Expression) (proc : Core.Procedure) (Q : Pred)
     (hproc : p.findProcByString? procName = some proc)
     (hbody : proc.body = .abstract)
-    (hchecksTyped : Procedure.contractChecksTyped proc)
     (hmono : proc.header.typeArgs = [])
     (hfactory : p.factoryBeforeProcedure procName = p.factoryBeforeProcedure caller) :
     Triple p.findProcByString? params (wpCall p procName proc callArgs Q)
@@ -185,27 +214,44 @@ theorem call_wp_abstract (p : Core.Program) (params : InitEnvWFParams) (caller p
     simp only [Imperative.Calls.typeInstantiatedCallee, hproc, Option.bind_some] at h
     exact ((Core.Procedure.instantiateTypes_of_typeArgs_nil hmono).1 h).2
   rw [← hfactory]
-  refine Procedure.call_of_contract p params procName callArgs md _ Q
-    (contractTriple_abstract p params procName proc hproc hbody hchecksTyped hmono)
-    ?_ ?_ ?_ ?_ ?_
-  · intro proc' h σ fac σ' emitted hexec
-    obtain rfl := hinst proc' h
-    rw [hbody] at hexec
-    cases hexec
-  · intro proc' h σ fac σ' emitted _ _ hexec
-    obtain rfl := hinst proc' h
-    rw [hbody] at hexec
-    cases hexec
-  · intro ρ₀ proc' σAO hpre _ h hentry
-    obtain rfl := hinst proc' h
-    refine ⟨(hpre.1 σAO hentry).1, ?_⟩
-    simp [hbody, Imperative.Body.isOpaque]
-  · intro ρ₀ proc' σAO hpre _ h hentry
-    obtain rfl := hinst proc' h
-    exact (hpre.1 σAO hentry).2
-  · intro ρ₀ proc' ρ' σ' σAO hpre _ h hpost hout hfac hentry hframe hexit
-    obtain rfl := hinst proc' h
-    exact hpre.2 ρ' σ' σAO hpost hout hfac hentry hframe hexit
+  refine Core.Logic.Hoare.cmd (factory := p.factoryBeforeProcedure procName)
+    p.findProcByString? params (Imperative.CmdExt.call procName tyArgs callArgs md) _ Q
+    (fun ρ₀ σ' emitted hpre _ hstep => ?_)
+  let I := DenoteBasedInterp (p.factoryBeforeProcedure procName)
+  cases hstep with
+  | @call_sem _ _ _ cproc _ _ _ _ _ _ _ hcproc hno =>
+    obtain rfl := hinst cproc hcproc
+    simp [hbody, Imperative.Body.isOpaque] at hno
+  | @call_abstract_sem _ σO _ _ cproc _ _ _ _ σAO hcproc _ hentry hhavoc hexit =>
+    obtain rfl := hinst cproc hcproc
+    obtain ⟨hcontractPre, -⟩ := hpre.1 σAO hentry
+    have hout : Procedure.outputAsPredicate cproc { store := σO, factory := ρ₀.factory } :=
+      fun id ty hmem => sortAt_of_havocVars hhavoc id ty (hcontractPre.2.2.2.2 id ty hmem)
+    have hvalid : Imperative.Trace.AssertionsValid Core.Expression I
+        (Imperative.Calls.preconditionEvents ρ₀.factory σAO md cproc.spec.preconditions) :=
+      assertionsValid_preconditionEvents I ρ₀.factory σAO md _
+        (fun label check hmem _ =>
+          Procedure.checkAsPredicate_of_exprEq (check' := check) label
+            { check with md := check.md.setCallSiteFileRange md } hcontractPre.2.1 rfl
+            (hcontractPre.1 label check hmem))
+    refine ⟨Imperative.Trace.AssertionsValid.append_of_reachable_left I hvalid
+      (fun _ => Imperative.Trace.AssertionsValidFrom.of_forall_assume I fun _ he => by
+        simp only [Imperative.Calls.assumeEvents, List.mem_map] at he
+        obtain ⟨_, -, rfl⟩ := he
+        exact ⟨_, rfl⟩), fun ⟨w, hw⟩ => ?_⟩
+    refine hpre.2 { store := σO, factory := ρ₀.factory } σ' σAO
+      (fun label check hmem world => ?_) hout rfl hentry
+      (Imperative.invStoresExceptComm
+        (Core.InvStoresExceptHavocVars Core.InvStoresExceptEmpty hhavoc)) hexit
+    have hmem' : Imperative.Event.assume ⟨ρ₀.factory, σO, label, check.expr,
+          check.md.setCallSiteFileRange md⟩ ∈
+        Imperative.Calls.assumeEvents ρ₀.factory σO
+          (Imperative.Calls.checksAtCall md cproc.spec.postconditions) := by
+      simp only [Imperative.Calls.assumeEvents, Imperative.Calls.checksAtCall]
+      exact List.mem_map.2 ⟨_, List.mem_map.2 ⟨_, hmem, rfl⟩, rfl⟩
+    rcases hw _ (List.mem_append_right _ hmem') with h | ⟨hne, -⟩
+    · exact .inl h
+    · exact absurd hcontractPre.2.1 hne
 
 /-! ## The call, one argument at a time
 
@@ -216,8 +262,8 @@ over one value per argument and one store fact per formal, which is what a lifti
 * each input argument evaluates to a value, each `out` argument holds one;
 * the callee frame binds the input formals and the output-only formals to them;
 * at the frame, the callee's `requires` hold, its formals are typed and its axioms hold;
-* at a callee store that agrees with the frame outside the outputs and satisfies the callee's
-  `ensures`, the outputs hold values, and `Q` holds once they are written to the caller's
+* at a callee store that agrees with the frame outside the outputs and satisfies every
+  `ensures` of the callee, `free` or not, the outputs hold values, and `Q` holds once they are written to the caller's
   variables.
 
 It covers a callee without `inout` parameters. -/
@@ -315,7 +361,7 @@ output formals. -/
         Core.Specification.AxiomsBeforeProcedureDecl procName p
           { store := σAO, factory := ρ₀.factory }) ∧
       ∀ σE : Core.CoreStore,
-        Procedure.contractPost factory proc { store := σE, factory := ρ₀.factory } →
+        calleeEnsures factory proc { store := σE, factory := ρ₀.factory } →
         Procedure.outputAsPredicate proc { store := σE, factory := ρ₀.factory } →
         agreeExcept outF σE σAO →
         forallRead ρ₀.factory σE outF fun outs =>
@@ -385,7 +431,6 @@ theorem call_wp_args (p : Core.Program) (params : InitEnvWFParams) (caller procN
     (outArgs lhs inF outOnlyF outF : List Core.Expression.Ident)
     (hproc : p.findProcByString? procName = some proc)
     (hbody : proc.body = .abstract)
-    (hchecksTyped : Procedure.contractChecksTyped proc)
     (hmono : proc.header.typeArgs = [])
     (hinout : Imperative.Calls.inoutParams (P := Core.Expression) proc.header = [])
     (hinout' : ListMap.keys proc.header.getInoutParams = [])
@@ -403,8 +448,7 @@ theorem call_wp_args (p : Core.Program) (params : InitEnvWFParams) (caller procN
       (factory := p.factoryBeforeProcedure caller) := by
   subst hins houtArgs hlhs hinF hoo houtF
   exact Core.Logic.Hoare.consequence _ params
-    (call_wp_abstract p params caller procName callArgs md proc Q hproc hbody hchecksTyped hmono
-      hfactory)
+    (call_wp_abstract p params caller procName callArgs md proc Q hproc hbody hmono hfactory)
     (fun _ h => wpCall_of_args hfactory hinout hinout' h) (fun _ h => h)
 
 /-! ## Reading a call's condition -/
@@ -416,16 +460,16 @@ theorem preAsPredicate_intro {factory : Lambda.Factory Core.CoreLParams} {proc :
     Procedure.preAsPredicate factory proc ρ :=
   fun label check hmem => h (label, check) hmem
 
-/-- An `ensures` clause of the callee evaluates to `true` at the callee's exit. -/
+/-- An `ensures` clause of the callee, `free` or not, evaluates to `true` at the callee's
+exit. -/
 theorem ensures_eval {factory : Lambda.Factory Core.CoreLParams} {proc : Core.Procedure}
     {ρ : Imperative.Env Core.Expression}
-    (hpost : Procedure.contractPost factory proc ρ) (hfac : ρ.factory.factory = factory)
+    (hpost : calleeEnsures factory proc ρ) (hfac : ρ.factory.factory = factory)
     {label : Core.CoreLabel} {check : Core.Procedure.Check}
-    (hmem : (label, check) ∈ proc.spec.postconditions.toList)
-    (hattr : check.attr = Core.Procedure.CheckAttr.Default) :
+    (hmem : (label, check) ∈ proc.spec.postconditions.toList) :
     Core.Expression.eval ρ.factory ρ.store check.expr =
       some (Imperative.HasBool.ttVal ρ.factory) :=
-  clause_eval (c := clauseArg ρ label check) (hpost label check hmem hattr) hfac
+  clause_eval (c := clauseArg ρ label check) (hpost label check hmem) hfac
 
 /-- The value an output of the callee holds at its exit is a value of the output's type, as the
 value of a declaration is. -/
