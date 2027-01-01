@@ -147,7 +147,10 @@ private def readSyntax (scope : ReadScope) : Boole.Expr → Except AdapterError 
   | .natToInt range n => .ok (.literal (.int n.val) { range })
   | .btrue range => .ok (.literal (.bool true) { range })
   | .bfalse range => .ok (.literal (.bool false) { range })
-  | .strLit range s => .ok (.literal (.string s.val) { range })
+  -- A string literal is now a list of code points of a carrier. A code point that is not a
+  -- `Char` is read as `'\0'`.
+  | .strLit range s =>
+    .ok (.literal (.string (String.ofList (s.val.elems.toList.map Char.ofNat))) { range })
   | .realLit range d => .ok (.literal (.real d.val.toRat) { range })
   | .fracLit range numerator denominator =>
     if denominator.val = 0 then .error ⟨range, "fracLit: denominator must be non-zero"⟩
@@ -596,6 +599,7 @@ private def readSpecification (scope : ReadScope) :
     Option (BooleDDM.Spec SourceRange) → Except AdapterError (List SpecClause)
   | none => pure []
   | some (.spec_mk _ clauses) => clauses.val.toList.mapM (readSpecClause scope)
+  | some (.spec_separation_mk range _ _) => .error ⟨range, "`spec separation` is unsupported in Boole"⟩
 
 private def readProcedure (scope : ReadScope) (source : SourceInfo) (name : String)
     (types : Option (BooleDDM.TypeArgs SourceRange)) (params : BooleDDM.Bindings SourceRange)
@@ -770,6 +774,7 @@ private def readCommand (scope : ReadScope) (command : BooleDDM.Command SourceRa
       (← readSource scope range ann.val)
   | .command_block range body => return .block (← readBlockSyntax scope body) range
   | .command_cfg_procedure range .. => throw ⟨range, "CFG procedures are unsupported in Boole"⟩
+  | .command_struct range .. => throw ⟨range, "Struct declarations are not read yet"⟩
 
 /-- Resolve all bodies against the global names of this program. -/
 def readProgram (program : Boole.Program) (names : GlobalContext) : Except AdapterError Program := do

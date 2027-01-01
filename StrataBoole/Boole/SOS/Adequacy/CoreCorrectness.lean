@@ -108,12 +108,12 @@ theorem ProcedureCorrect.postconditions {program : Core.Program} {name : String}
   have valid := correct.contract proc body opaqueBody found structured entry result trace admitted (.inl run)
   rw [admitted.2.2] at reachable
   obtain ⟨world, feasible⟩ := reachable
-  have post := ((assertionsValid_postconditionEvents_iff _ _ _ _).mp valid).2 world feasible
+  have post := ((assertionsValid_postconditionAsserts_iff _ _ _ _).mp valid).2 world feasible
   intro key check mem mandatory
   let event : Imperative.EventArg Core.Expression :=
     { factory := result.factory, store := result.store, label := key, expr := check.expr, metadata := check.md }
-  have observed : Imperative.Event.assert event ∈ postconditionEvents proc result := by
-    unfold postconditionEvents Core.defaultAssertEvents Imperative.Calls.defaultAssertEvents
+  have observed : Imperative.Event.assert event ∈ postconditionAsserts proc result := by
+    unfold postconditionAsserts Core.defaultAssertEvents Imperative.Calls.defaultAssertEvents
     exact List.mem_filterMap.mpr ⟨(key, check), mem, by simp [mandatory, event]⟩
   have factory : event.factory.factory = program.factoryBeforeProcedure name := by
     change result.factory.factory = _
