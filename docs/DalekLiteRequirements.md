@@ -27,7 +27,7 @@ dalek-lite was built with the Verus commit that Strata-Rust pins (`1b51b47a2`). 
 | Pull request | What it does | State |
 | --- | --- | --- |
 | [Strata-Rust #2](https://github.com/strata-org/Strata-Rust/pull/2) | Writes the program as Boole (`--emit-boole`) | merged |
-| [Strata-Rust #3](https://github.com/strata-org/Strata-Rust/pull/3) | Writes clips as functions; without it some terms grow exponentially | open |
+| [Strata-Rust #3](https://github.com/strata-org/Strata-Rust/pull/3) | Writes clips as functions; without it some terms grow exponentially | approved, not merged |
 | [Strata-Rust #4](https://github.com/strata-org/Strata-Rust/pull/4) | Writes a callee whose body is not in the log without a body, so that a call uses its contract | merged |
 | [Strata-Boole #39](https://github.com/strata-org/Strata-Boole/pull/39) | Lifts equality at sequences, datatypes and abstract types | open |
 | [Strata-Boole #40](https://github.com/strata-org/Strata-Boole/pull/40) | Reads the forms Core prints (`out` parameters, `int.add` and similar) | open |
@@ -145,7 +145,7 @@ The rules and tactics are in `StrataBoole/HoareLogic/Hoare/`.
 | B6 | **Calls of a procedure with a body.** Strata has the rule (`Procedure.call_of_contract`); the tactics do not use it yet | 6 | open |
 | B7 | **Reading a program from a file.** Lean's `#strata` block takes 14 s at the median and up to 40 minutes, and 10 programs do not finish. Read from a file, all 1,009 are accepted, but Boole has no command for this yet | 12 | open |
 | B8 | **`%` by a variable whose value `hoare_lift` has not read yet** is an error. #41 may fix this; the four functions have not been run again | 4 | open |
-| B9 | **A caller does not learn a callee's `free ensures`.** Strata-Rust marks the postconditions of a callee without a body as `free`. Strata's semantics assumes them after a call, but the call rule in `Call.lean` passed on only the others. The rule is now proved from the semantics and gives all of them | 446 | [PR #45](https://github.com/strata-org/Strata-Boole/pull/45) |
+| B9 | **A caller does not learn a callee's `free ensures`.** Strata-Rust marks the postconditions of a callee without a body as `free`. Strata's semantics assumes them after a call, but the call rule in `Call.lean` passed on only the others. The rule is now proved from the semantics and gives all of them. A `free requires` is still asked at a call, although the semantics assumes it there without a check | 446 | [PR #45](https://github.com/strata-org/Strata-Boole/pull/45), draft |
 | B10 | **A quantifier used as a Boolean**, such as one side of an equivalence in vstd's typing axioms for sequences | see finding 3 | [PR #41](https://github.com/strata-org/Strata-Boole/pull/41) |
 | B11 | **Other goals that `smt` cannot read:** a conditional of type `bool`, a function passed as an argument, and a bit-vector variable in a program without functions or abstract types. Examples are in `StrataBooleTest/FeatureRequests/hoare_route_gaps.lean` | not counted | open |
 | B12 | **Bit-vector operators are not lifted.** See [Bit-vectors](#bit-vectors) | needed for R8 | open |
@@ -165,6 +165,7 @@ The rules and tactics are in `StrataBoole/HoareLogic/Hoare/`.
 | D1 | **Type names with one dot are not read** (415 programs). The run renamed these types in the program text instead | [Strata-DDM PR #18](https://github.com/strata-org/Strata-DDM/pull/18); then Strata and Strata-Boole have to move to the new version |
 | D2 | **`Sequence.select` on a field of a parametric datatype** does not type check | [Strata-DDM PR #17](https://github.com/strata-org/Strata-DDM/pull/17) |
 | D3 | **Update to Lean 4.37**, which the newest lean-smt needs (its last version on Lean 4.36 is `6750ec1`). The order is Strata-DDM, Strata, Strata-Boole; all three are on 4.35 | open |
+| D4 | **Update Strata-Boole to the current Strata.** Strata-Boole uses Strata `669642412`; `main` is 235 commits ahead, on the same Lean version. The Hoare route has to be ported: the semantics of a call, the call rule and the contract triple changed, and an `assert` is now also assumed by what follows it. D1, D2 and D3 reach Strata-Boole only after this | open |
 
 ### Bit-vectors
 
@@ -191,7 +192,8 @@ proof, so such a function would not count as proved here.
 1. **B3, B4, B10** (PR #41): the first obstacle for most goals that reach `smt`.
 2. **B9** (PR #45) **and R1**: 888 of the 973 functions call something whose contract is missing
    or not passed on. Few of them can be proved before both are done.
-3. **D3**, which brings **S1**: many of the goals that #41 makes readable contain `%`.
+3. **D4**, then **D3**, which brings **S1**: many of the goals that #41 makes readable contain `%`.
+   D4 comes first because the Lean update starts from the current Strata.
 4. **B1, B2, R2**: the cost of the 505 functions that stop in `hoare_vcs` and `hoare_lift`.
 5. **B5, B6, B7**.
 6. **R3**, easiest first, and bit-vectors (**R8, B12, S3**). B12 does not depend on the steps above.
