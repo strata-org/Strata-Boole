@@ -1976,9 +1976,7 @@ mutual
 private def stmtUsesDt (tyTest : Lambda.LMonoTy → Bool) (ops : List String) : Core.Statement → Bool
     | .cmd (.cmd (.init _ ty (.det e) _))  => (match ty with | .forAll _ ty => tyTest ty) || lExprUsesDt tyTest ops e
     | .cmd (.cmd (.init _ ty .nondet _))  => match ty with | .forAll _ ty => tyTest ty
-    | .cmd (.cmd (.assert _ b _))     => lExprUsesDt tyTest ops b
-    | .cmd (.cmd (.assume _ b _))     => lExprUsesDt tyTest ops b
-    | .cmd (.cmd (.cover _ b _))      => lExprUsesDt tyTest ops b
+    | .cmd (.cmd (.event _ _ b _))    => lExprUsesDt tyTest ops b
     | .cmd (.cmd (.set _ (.det e) _)) => lExprUsesDt tyTest ops e
     | .block _ inner _                => stmtUsesDtList tyTest ops inner
     | .ite (.det c) thenb elseb _     =>

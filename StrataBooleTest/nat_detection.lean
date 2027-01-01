@@ -229,3 +229,20 @@ spec { ensures a + b == b + a; }
 #eval match Strata.Boole.typeCheck nat_header_prog Core.VerifyOptions.quiet with
   | .ok _ => "type checks"
   | .error e => toString (e.format none)
+
+-- ── Test E: nat only inside a `check` ────────────────────────────────────────
+-- The scan for nat covers every kind of statement that carries a condition.
+
+private def nat_check_prog : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure test_check_only () returns ()
+{ check [nonneg]: nat_toInt(nat_fromInt(3)) >= 0; };
+#end
+
+/-- info: "type checks" -/
+#guard_msgs in
+#eval match Strata.Boole.typeCheck nat_check_prog Core.VerifyOptions.quiet with
+  | .ok _ => "type checks"
+  | .error e => toString (e.format none)
