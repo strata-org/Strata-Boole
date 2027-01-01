@@ -87,8 +87,9 @@ procedure test_arrays () returns ()
 
 #end
 
-/-- info:
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
+/--
+info:
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 
@@ -96,11 +97,7 @@ Obligation: assert_0_526
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_1_0
+Obligation: insertLoopInvAssert_invariant_loop_1_0
 Property: assert
 Result: ✅ pass
 
@@ -108,15 +105,11 @@ Obligation: assert_2_648
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_1_0
+Obligation: insertLoopInvAssert_invariant_loop_2_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_2_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_2_1
+Obligation: insertLoopInvAssert_invariant_loop_2_1
 Property: assert
 Result: ✅ pass
 
@@ -128,23 +121,15 @@ Obligation: assert_5_834
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_2_0
+Obligation: insertLoopInvAssert_invariant_loop_3_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_2_1
+Obligation: insertLoopInvAssert_invariant_loop_3_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_3_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_3_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_3_2
+Obligation: insertLoopInvAssert_invariant_loop_3_2
 Property: assert
 Result: ✅ pass
 
@@ -152,33 +137,14 @@ Obligation: assert_7_990
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_3_0
+Obligation: insertLoopInvAssert_invariant_loop_4_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_3_1
+Obligation: insertLoopInvAssert_invariant_loop_4_1
 Property: assert
 Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_3_2
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_4_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_entry_invariant_loop_4_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_4_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_4_1
-Property: assert
-Result: ✅ pass-/
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" grammarExtensions (options := .quiet)
 

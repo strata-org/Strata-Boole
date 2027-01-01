@@ -83,6 +83,14 @@ Use `withBVars`, `withBVarExprs`, `withTypeBVars` to scope variable bindings.
 
 Boole `var` declarations and `modifies` clauses are **not** directly representable in Core. They are translated into extra `inout` (modified) or `in` (read-only) parameters prepended to every procedure signature and call site. The `getGlobalParamPrefix` and `constructProcArgsPrefix` functions handle this.
 
+### Declaration order
+
+Core refuses a call of a procedure declared later. Boole accepts one: `toCoreProgram` ends with Core's `Program.migrateDeclOrder`, which places callees first and warns when a procedure moves past an axiom.
+
+### `assert` and `check`
+
+A Core `assert` is checked and then assumed by what follows it. A `check` is only checked. A test that states several false claims in a row uses `check`, so that each is reported.
+
 ### Mutual recursion in translation
 
 `toCoreExpr` and `toCoreStmt`/`toCoreBlock` are mutually recursive (expressions can appear in statements, statements contain blocks with nested expressions). They use Lean's `mutual ... end` with `termination_by SizeOf.sizeOf`.

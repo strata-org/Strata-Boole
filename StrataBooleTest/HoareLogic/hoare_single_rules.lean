@@ -59,7 +59,7 @@ boole_reflect rulesPgm
 
 /-- Open the contract of a procedure with a body: the triple of the body, a block. -/
 macro "open_contract" : tactic => `(tactic| (
-  refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide) (fun F => ?_)
+  refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide +kernel) (fun F => ?_)
   apply Strata.Hoare.vc_entry))
 
 /-- `hoare_wp` alone walks the whole body. -/

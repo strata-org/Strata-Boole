@@ -320,24 +320,24 @@ partial def coreExpr (bound : List String) : DelabM Shown := do
     return ⟨← `(core_expr| ⦃$(← withOptionAtCurrPos `pp.core false delab)⦄), atomPrec⟩
   -- a literal whose value is not a numeral or `true`/`false`: show the value itself
   let embedLit : DelabM Shown := do
-    return ⟨← `(core_expr| ⦃$(← withNaryArg 2 (withNaryArg 0 delab))⦄), atomPrec⟩
+    return ⟨← `(core_expr| ⦃$(← withNaryArg 3 (withNaryArg 0 delab))⦄), atomPrec⟩
   let some c := e.getAppFn.constName? | embed
   match c, e.getAppNumArgs with
-  | ``Lambda.LExpr.fvar, 4 =>
-    let some x := identName? (e.getArg! 2) | embed
+  | ``Lambda.LExpr.read, 5 =>
+    let some x := identName? (e.getArg! 3) | embed
     if x.startsWith "old " then
       let arg ← `(core_expr| $(nameIdent (x.drop 4).toString):ident)
       atom (← `(core_expr| $(nameIdent "old"):ident($arg)))
     else atom (← `(core_expr| $(nameIdent x):ident))
-  | ``Lambda.LExpr.bvar, 3 =>
-    let some i ← Meta.getNatValue? (e.getArg! 2) | embed
+  | ``Lambda.LExpr.bvar, 4 =>
+    let some i ← Meta.getNatValue? (e.getArg! 3) | embed
     let some x := bound[i]? | embed
     atom (← `(core_expr| $(nameIdent x):ident))
-  | ``Lambda.LExpr.op, 4 =>
-    let some o := identName? (e.getArg! 2) | embed
+  | ``Lambda.LExpr.op, 5 =>
+    let some o := identName? (e.getArg! 3) | embed
     atom (← `(core_expr| $(opIdent o):ident))
-  | ``Lambda.LExpr.const, 3 =>
-    let k := (e.getArg! 2).consumeMData
+  | ``Lambda.LExpr.const, 4 =>
+    let k := (e.getArg! 3).consumeMData
     if k.isAppOfArity ``Lambda.LConst.intConst 1 then
       let some i ← intLit? (k.getArg! 0) | embedLit
       let n := Syntax.mkNumLit (toString i.natAbs)
@@ -352,29 +352,29 @@ partial def coreExpr (bound : List String) : DelabM Shown := do
       let some s := strLit? (k.getArg! 0) | embed
       atom (← `(core_expr| $(Syntax.mkStrLit s):str))
     else embed
-  | ``Lambda.LExpr.eq, 4 =>
-    let a ← withNaryArg 2 (coreExpr bound)
-    let b ← withNaryArg 3 (coreExpr bound)
+  | ``Lambda.LExpr.eq, 5 =>
+    let a ← withNaryArg 3 (coreExpr bound)
+    let b ← withNaryArg 4 (coreExpr bound)
     return ⟨← annot (← `(core_expr| $(← a.at 51) == $(← b.at 51))), 50⟩
-  | ``Lambda.LExpr.ite, 5 =>
-    let i ← withNaryArg 2 (coreExpr bound)
-    let t ← withNaryArg 3 (coreExpr bound)
-    let f ← withNaryArg 4 (coreExpr bound)
+  | ``Lambda.LExpr.ite, 6 =>
+    let i ← withNaryArg 3 (coreExpr bound)
+    let t ← withNaryArg 4 (coreExpr bound)
+    let f ← withNaryArg 5 (coreExpr bound)
     return ⟨← annot (← `(core_expr| if $(i.stx) then $(t.stx) else $(← f.at 10))), 10⟩
-  | ``Lambda.LExpr.abs, 5 =>
-    let x := binderName (strLit? (e.getArg! 2)) bound [e.getArg! 4]
-    let ty ← withNaryArg 3 optType
-    let body ← withNaryArg 4 (coreExpr (x :: bound))
-    return ⟨← annot (← `(core_expr| fun $(nameIdent x) : $ty => $(body.stx))), 10⟩
-  | ``Lambda.LExpr.quant, 7 =>
-    let x := binderName (strLit? (e.getArg! 3)) bound [e.getArg! 5, e.getArg! 6]
+  | ``Lambda.LExpr.abs, 6 =>
+    let x := binderName (strLit? (e.getArg! 3)) bound [e.getArg! 5]
     let ty ← withNaryArg 4 optType
-    let body ← withNaryArg 6 (coreExpr (x :: bound))
-    let all := (e.getArg! 2).consumeMData.isConstOf ``Lambda.QuantifierKind.all
+    let body ← withNaryArg 5 (coreExpr (x :: bound))
+    return ⟨← annot (← `(core_expr| fun $(nameIdent x) : $ty => $(body.stx))), 10⟩
+  | ``Lambda.LExpr.quant, 8 =>
+    let x := binderName (strLit? (e.getArg! 4)) bound [e.getArg! 6, e.getArg! 7]
+    let ty ← withNaryArg 5 optType
+    let body ← withNaryArg 7 (coreExpr (x :: bound))
+    let all := (e.getArg! 3).consumeMData.isConstOf ``Lambda.QuantifierKind.all
     let stx ← if all then `(core_expr| forall $(nameIdent x) : $ty :: $(body.stx))
       else `(core_expr| exists $(nameIdent x) : $ty :: $(body.stx))
     return ⟨← annot stx, 10⟩
-  | ``Lambda.LExpr.app, 4 =>
+  | ``Lambda.LExpr.app, 5 =>
     let (o, head, args) ← spine bound
     match o, args with
     | some o, #[a, b] =>
@@ -389,11 +389,11 @@ where
   /-- `app (… (app f a₁) …) aₙ`: the operator name if `f` is one, `f`, and the `aᵢ`. -/
   spine (bound : List String) : DelabM (Option String × Shown × Array Shown) := do
     let e := (← getExpr).consumeMData
-    if e.isAppOfArity ``Lambda.LExpr.app 4 then
-      let (o, head, args) ← withNaryArg 2 (spine bound)
-      return (o, head, args.push (← withNaryArg 3 (coreExpr bound)))
+    if e.isAppOfArity ``Lambda.LExpr.app 5 then
+      let (o, head, args) ← withNaryArg 3 (spine bound)
+      return (o, head, args.push (← withNaryArg 4 (coreExpr bound)))
     else
-      let o := if e.isAppOfArity ``Lambda.LExpr.op 4 then identName? (e.getArg! 2) else none
+      let o := if e.isAppOfArity ``Lambda.LExpr.op 5 then identName? (e.getArg! 3) else none
       return (o, ← coreExpr bound, #[])
   call (head : Shown) (args : Array Shown) : DelabM Shown := do
     let args := args.map (·.stx)
@@ -507,13 +507,14 @@ partial def coreCmd : DelabM (TSyntax `core_stmt) := do
       else `(core_type| ⦃$(← withOptionAtCurrPos `pp.core false delab)⦄)
     let v ← det? 3
     annot (← `(core_stmt| var $(nameIdent x) : $ty $[:= $v]?))
-  else if e.getAppNumArgs == 4 ∧ (e.isAppOf ``Imperative.Cmd.assert ∨
-      e.isAppOf ``Imperative.Cmd.assume ∨ e.isAppOf ``Imperative.Cmd.cover) then
-    let l ← label? ((strLit? (e.getArg! 1)).getD "")
-    let b ← withNaryArg 2 (coreExpr [])
-    if e.isAppOf ``Imperative.Cmd.assert then annot (← `(core_stmt| assert $[$l]? $(b.stx):core_expr))
-    else if e.isAppOf ``Imperative.Cmd.assume then annot (← `(core_stmt| assume $[$l]? $(b.stx):core_expr))
-    else annot (← `(core_stmt| cover $[$l]? $(b.stx):core_expr))
+  else if e.isAppOfArity ``Imperative.Cmd.event 5 then
+    let l ← label? ((strLit? (e.getArg! 2)).getD "")
+    let b ← withNaryArg 3 (coreExpr [])
+    match (e.getArg! 1).consumeMData.constName? with
+    | some ``Imperative.EventKind.assert => annot (← `(core_stmt| assert $[$l]? $(b.stx):core_expr))
+    | some ``Imperative.EventKind.assume => annot (← `(core_stmt| assume $[$l]? $(b.stx):core_expr))
+    | some ``Imperative.EventKind.cover => annot (← `(core_stmt| cover $[$l]? $(b.stx):core_expr))
+    | _ => embed
   else embed
 
 partial def coreBlock : DelabM (TSyntax `core_block) := do
@@ -578,17 +579,17 @@ def coreProc : DelabM (TSyntax `core_proc) := do
 
 /-! ## Delaborators -/
 
-@[delab app.Lambda.LExpr.app, delab app.Lambda.LExpr.fvar, delab app.Lambda.LExpr.bvar,
+@[delab app.Lambda.LExpr.app, delab app.Lambda.LExpr.read, delab app.Lambda.LExpr.bvar,
   delab app.Lambda.LExpr.op, delab app.Lambda.LExpr.const, delab app.Lambda.LExpr.eq,
   delab app.Lambda.LExpr.ite, delab app.Lambda.LExpr.abs, delab app.Lambda.LExpr.quant]
 def delabExpr : Delab := whenPPOption getPPCore do
   let e ← getExpr
   let arity := match e.getAppFn.constName? with
-    | some ``Lambda.LExpr.app | some ``Lambda.LExpr.fvar | some ``Lambda.LExpr.op
-    | some ``Lambda.LExpr.eq => 4
-    | some ``Lambda.LExpr.ite | some ``Lambda.LExpr.abs => 5
-    | some ``Lambda.LExpr.quant => 7
-    | _ => 3
+    | some ``Lambda.LExpr.app | some ``Lambda.LExpr.read | some ``Lambda.LExpr.op
+    | some ``Lambda.LExpr.eq => 5
+    | some ``Lambda.LExpr.ite | some ``Lambda.LExpr.abs => 6
+    | some ``Lambda.LExpr.quant => 8
+    | _ => 4
   guard (e.getAppNumArgs == arity)
   `(⟪$((← coreExpr []).stx)⟫)
 

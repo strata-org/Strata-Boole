@@ -82,6 +82,7 @@ import StrataBooleTest.HoareLogic.hoare_single_rules
 import StrataBooleTest.HoareLogic.boole_globals
 import StrataBooleTest.HoareLogic.boole_exit
 import StrataBooleTest.HoareLogic.boole_call
+import StrataBooleTest.HoareLogic.boole_check
 import StrataBooleTest.HoareLogic.boole_functions
 import StrataBooleTest.HoareLogic.boole_smt
 import StrataBooleTest.HoareLogic.boole_trusted
@@ -92,6 +93,9 @@ import StrataBooleTest.HoareLogic.boole_loop_writes
 import StrataBooleTest.HoareLogic.boole_two_programs
 import StrataBooleTest.HoareLogic.boole_imported
 import StrataBooleTest.HoareLogic.boole_private
+import StrataBooleTest.HoareLogic.boole_equality
+import StrataBooleTest.HoareLogic.boole_operands
+import StrataBooleTest.HoareLogic.boole_total_lift
 import StrataBooleTest.HoareLogic.boole_display
 import StrataBooleTest.HoareLogic.dalek_lift
 import StrataBooleTest.HoareLogic.demo_pipeline

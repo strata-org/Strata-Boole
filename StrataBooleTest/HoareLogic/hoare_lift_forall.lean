@@ -7,11 +7,11 @@ module
 
 public import StrataBoole.HoareLogic.HoareLift
 public import Strata.Languages.Core.FactoryOpsEvalProps.SeqEvalProps
-public import Strata.DL.Lambda.LExprDenoteEvalProps
+public import Strata.DL.Lambda.DenoteEval.LExprDenoteEvalProps
 import all Strata.DL.Lambda.Denote.LExprDenote
 import all Strata.DL.Lambda.Denote.LExprDenoteCompute
 import all Strata.DL.Lambda.Denote.LExprAnnotated
-import all Strata.DL.Lambda.LExprDenoteEval
+import all Strata.DL.Lambda.DenoteEval.LExprDenoteEval
 import all Strata.DL.Lambda.LExprWF
 
 /-! # Lifting a quantified clause: a worked example
@@ -46,6 +46,9 @@ The `denotes` tactic and its lemmas are internal to Strata's denotation modules,
 code has to live in a module that imports them with `import all`, as this file does.
 -/
 
+-- The type checker is defined by well-founded recursion; `denotes` unfolds it by `rfl`.
+attribute [local semireducible] Lambda.LExpr.typeCheck
+
 public section
 
 namespace HoareLiftForall
@@ -55,7 +58,7 @@ open Lambda
 abbrev L := Core.valueLoc
 abbrev seqInt : LMonoTy := .tcons "Sequence" [LMonoTy.int]
 abbrev sId : Core.Expression.Ident := ⟨"s", ()⟩
-abbrev sV : Core.Expression.Expr := .fvar L sId (some seqInt)
+abbrev sV : Core.Expression.Expr := .read L sId (some seqInt)
 abbrev b0 : Core.Expression.Expr := .bvar L 0
 abbrev opE (n : String) (ty : LMonoTy) : Core.Expression.Expr := .op L ⟨n, ()⟩ (some ty)
 abbrev bool2 : LMonoTy := .arrow .bool (.arrow .bool .bool)
@@ -89,11 +92,10 @@ theorem all_lift (Fm : Core.Expression.Factory) (σ : Core.CoreStore)
   -- 1. Evaluation to `true` is the denotation being `true`.
   obtain ⟨hdef, hty, hden⟩ := (LExpr.denoteEval_eq_ofBool_iff (T := Core.CoreLParams)).mp h
   -- 2. The store types `s` as the clause does, so its annotation changes nothing.
-  have hann : allE.annotateFvars (ValStore.ann σ) = allE :=
+  have hann : allE.annotateFvars (ValStore.ann (T := Core.CoreLParams) σ) = allE :=
     LExpr.annotateFvars_eq_self allE (by
       intro x ty hx
-      simp only [LExpr.freeVars, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-        Prod.mk.injEq, or_self, List.nil_append] at hx
+      simp [LExpr.intConst] at hx
       obtain ⟨rfl, rfl⟩ := hx
       exact ⟨seqInt, rfl, by simp only [ValStore.ann, hs, Option.map_some]; rfl⟩)
   revert hty hden

@@ -15,7 +15,7 @@ import all Strata.DL.Lambda.Factory
 import all Strata.DL.Lambda.FactoryProps
 import all Strata.DL.Lambda.Denote.LExprDenote
 import all Strata.DL.Lambda.Denote.LExprSemanticsConsistent
-import all Strata.DL.Lambda.LExprDenoteEval
+import all Strata.DL.Lambda.DenoteEval.LExprDenoteEval
 import all Strata.DL.Lambda.LExprWF
 
 /-! # Evaluating Core expressions over a store of values
@@ -110,19 +110,19 @@ theorem eval_def (e : Expression.Expr) :
 /-! ## Leaves -/
 
 theorem eval_var_int {ty : Option LMonoTy} {v : CoreIdent} {a : Int}
-    (hx : σ v = some (intVal f a)) : LExpr.denoteEval f σ (.fvar m v ty) = some (intVal f a) :=
+    (hx : σ v = some (intVal f a)) : LExpr.denoteEval f σ (.read m v ty) = some (intVal f a) :=
   Core.eval_fvar_int f hx
 
 theorem eval_var_bool {ty : Option LMonoTy} {v : CoreIdent} {p : Bool}
-    (hx : σ v = some (boolVal f p)) : LExpr.denoteEval f σ (.fvar m v ty) = some (boolVal f p) :=
+    (hx : σ v = some (boolVal f p)) : LExpr.denoteEval f σ (.read m v ty) = some (boolVal f p) :=
   Core.eval_fvar f hx rfl
 
 theorem eval_lit_int (a : Int) :
-    LExpr.denoteEval f σ (.const m (.intConst a)) = some (intVal f a) :=
+    LExpr.denoteEval f σ (.const m (.intConst a) : Expression.Expr) = some (intVal f a) :=
   Core.eval_intConst f σ a
 
 theorem eval_lit_bool (p : Bool) :
-    LExpr.denoteEval f σ (.const m (.boolConst p)) = some (boolVal f p) :=
+    LExpr.denoteEval f σ (.const m (.boolConst p) : Expression.Expr) = some (boolVal f p) :=
   Core.eval_boolConst f σ p
 
 end
@@ -133,9 +133,9 @@ end
 theorem coreFactory_of_mem {wf : Lambda.WFLFunc CoreLParams}
     (hmem : wf.func ∈ Core.WFFactoryArray.map (·.func)) :
     (Core.Factory)[wf.func.name.name]? = some wf.func := by
-  have hCore : Core.Factory = Lambda.Factory.ofArray (Core.WFFactoryArray.map (·.func)) := rfl
+  have hCore : Core.Factory = Lambda.FactoryG.ofArray (Core.WFFactoryArray.map (·.func)) := rfl
   rw [hCore]
-  exact Lambda.Factory.get?_ofArray_of_mem hmem Core.WFFactoryArray_func_name_nodup
+  exact Lambda.FactoryG.get?_ofArray_of_mem hmem Core.WFFactoryArray_func_name_nodup
 
 /-- Membership of a built-in function in `Core.WFFactoryArray`, by walking the array. -/
 syntax "wf_factory_mem" : tactic
@@ -172,9 +172,14 @@ theorem intNeg_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
         [.intConst Core.coreLoc a]) =
       some (.intConst Core.coreLoc (-a)) := by
     rfl
-  exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
+  have key := Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
       @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
-    (.cons (.const rfl) .nil) (.const rfl)).symm
+    (.cons (.const rfl) .nil) (.const rfl)
+    (by simp [LExpr.CtorsIn, LExpr.intConst, LConst.ctorsIn]) (LExpr.ctorsIn_const.2 rfl)
+  simp only [Lambda.LExpr.intConst, Lambda.denote_const] at key
+  repeat erw [Lambda.denoteArgs] at key
+  simp only [Lambda.denote_const] at key
+  exact key.symm
 
 /-- `Bool.Equiv` is equality of Booleans. -/
 theorem boolEquiv_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
@@ -189,9 +194,14 @@ theorem boolEquiv_opInterp_of_lookup {factory : Lambda.Factory CoreLParams}
         [.boolConst Core.coreLoc p, .boolConst Core.coreLoc q]) =
       some (.boolConst Core.coreLoc (p == q)) := by
     rfl
-  exact (Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
+  have key := Core.opInterp_of_concreteEval model hlookup rfl heval (fun _ => .int) (fun _ s =>
       @default _ (@Lambda.SortDenote.instInhabited model.tcInterp model.allInhabited s))
-    (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)).symm
+    (.cons (.const rfl) (.cons (.const rfl) .nil)) (.const rfl)
+    (by simp [LExpr.CtorsIn, LExpr.boolConst, LConst.ctorsIn]) (LExpr.ctorsIn_const.2 rfl)
+  simp only [Lambda.LExpr.boolConst, Lambda.denote_const] at key
+  repeat erw [Lambda.denoteArgs] at key
+  simp only [Lambda.denote_const] at key
+  exact key.symm
 
 /-! ## Factories over `Core.Factory`
 
@@ -254,8 +264,8 @@ theorem addToRuntimeFactory_getElem? (d : Core.Decl) (F : Lambda.Factory CoreLPa
       simp only [Core.Decl.addToRuntimeFactory]
       split
       · rename_i fs hgen
-        simp only [Lambda.Factory.append, ← Array.foldl_toList]
-        rw [Lambda.Factory.getElem?_foldl_pushIfNew]
+        simp only [Lambda.FactoryG.append, ← Array.foldl_toList]
+        rw [Lambda.FactoryG.getElem?_foldl_pushIfNew]
         have hnames := Lambda.genBlockFactory_names hgen
         have hnone : fs.toArray.toList.find? (fun f => f.name.name == n) = none := by
           rw [List.find?_eq_none]
@@ -269,11 +279,11 @@ theorem addToRuntimeFactory_getElem? (d : Core.Decl) (F : Lambda.Factory CoreLPa
     | _ => simp [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
   | func f md =>
     simp only [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
-    exact Lambda.Factory.getElem?_foldl_pushIfNew [f.toLFunc] F n
+    exact Lambda.FactoryG.getElem?_foldl_pushIfNew [f.toLFunc] F n
   | recFuncBlock fs md =>
     simp only [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
     rw [← List.foldl_map]
-    exact Lambda.Factory.getElem?_foldl_pushIfNew _ F n
+    exact Lambda.FactoryG.getElem?_foldl_pushIfNew _ F n
   | _ => simp [Core.Decl.addToRuntimeFactory, Core.Decl.addFunctionsToFactory, declFuncs]
 
 /-- Declarations keep the function a factory finds under a name. -/
@@ -323,8 +333,8 @@ names of the built-in functions are a hypothesis, so that they are computed once
 theorem coreFactory_getElem?_of_not_mem {names : List String}
     (hnames : (Core.WFFactoryArray.map (·.func)).toList.map (·.name.name) = names)
     {n : String} (hn : n ∉ names) : Core.Factory[n]? = none := by
-  have hcore : Core.Factory = Lambda.Factory.ofArray (Core.WFFactoryArray.map (·.func)) := rfl
-  rw [hcore, Lambda.Factory.getElem?_ofArray, List.find?_eq_none]
+  have hcore : Core.Factory = Lambda.FactoryG.ofArray (Core.WFFactoryArray.map (·.func)) := rfl
+  rw [hcore, Lambda.FactoryG.getElem?_ofArray, List.find?_eq_none]
   intro f hf hfn
   apply hn
   rw [← hnames]

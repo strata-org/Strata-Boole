@@ -226,7 +226,7 @@ theorem call_wp_abstract (p : Core.Program) (params : InitEnvWFParams) (caller p
     obtain rfl := hinst cproc hcproc
     obtain ⟨hcontractPre, -⟩ := hpre.1 σAO hentry
     have hout : Procedure.outputAsPredicate cproc { store := σO, factory := ρ₀.factory } :=
-      fun id ty hmem => sortAt_of_havocVars hhavoc id ty (hcontractPre.2.2.2.2 id ty hmem)
+      fun id ty hmem => sortAt_of_havocVars hhavoc id ty (hcontractPre.2.2.2.2.1 id ty hmem)
     have hvalid : Imperative.Trace.AssertionsValid Core.Expression I
         (Imperative.Calls.preconditionEvents ρ₀.factory σAO md cproc.spec.preconditions) :=
       assertionsValid_preconditionEvents I ρ₀.factory σAO md _
@@ -407,7 +407,7 @@ theorem wpCall_of_args {factory : Lambda.Factory Core.CoreLParams} {p : Core.Pro
   · obtain ⟨ivs, ovs, hev, hrd, hin, hoo⟩ := binds_of_callEntry hinout hentry
     obtain ⟨⟨hpre, hf, hti, hto, hax⟩, -⟩ :=
       forallRead_elim hrd (forallEval_elim hev h) σAO hin hoo
-    refine ⟨⟨hpre, hf, ?_, hti, hto⟩, hax⟩
+    refine ⟨⟨hpre, hf, ?_, hti, hto, Core.CallEntry.domIn_entryScope hentry⟩, hax⟩
     intro id hid
     rw [hinout'] at hid
     cases hid
