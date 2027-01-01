@@ -79,11 +79,7 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 -/
@@ -111,7 +107,7 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: opt_quant_body_ensures_0_2133
+Obligation: opt_quant_body_ensures_0_2017
 Property: assert
 Result: ✅ pass
 -/
@@ -139,7 +135,7 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: opt_quant_binder_ensures_0_2702
+Obligation: opt_quant_binder_ensures_0_2586
 Property: assert
 Result: ✅ pass
 -/
@@ -174,7 +170,7 @@ Obligation: init_calls_option.get_0
 Property: assert
 Result: ✅ pass
 
-Obligation: opt_init_only_ensures_0_3276
+Obligation: opt_init_only_ensures_0_3160
 Property: assert
 Result: ✅ pass
 -/
@@ -223,7 +219,7 @@ spec { ensures r >= 0;}
 #end
 /--
 info:
-Obligation: pair_ite_cond_ensures_0_4418
+Obligation: pair_ite_cond_ensures_0_4302
 Property: assert
 Result: ✅ pass
 -/
@@ -248,11 +244,7 @@ spec { requires 0 <= n; }
 #end
 /--
 info:
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 -/
@@ -272,7 +264,7 @@ spec { ensures ∀ x:int . isPair((x, x)); }
 #end
 /--
 info:
-Obligation: pair_quant_body_ensures_0_5414
+Obligation: pair_quant_body_ensures_0_5182
 Property: assert
 Result: ✅ pass
 -/
@@ -292,7 +284,7 @@ spec { ensures ∀ o: pair int int . true; }
 #end
 /--
 info:
-Obligation: pair_quant_binder_ensures_0_5812
+Obligation: pair_quant_binder_ensures_0_5580
 Property: assert
 Result: ✅ pass
 -/
@@ -315,7 +307,7 @@ spec { ensures r == 1; }
 #end
 /--
 info:
-Obligation: pair_init_only_ensures_0_6219
+Obligation: pair_init_only_ensures_0_5987
 Property: assert
 Result: ✅ pass
 -/
@@ -338,7 +330,7 @@ spec { ensures r == x + 1; }
 #end
 /--
 info:
-Obligation: neg_int_only_ensures_0_6611
+Obligation: neg_int_only_ensures_0_6379
 Property: assert
 Result: ✅ pass
 -/

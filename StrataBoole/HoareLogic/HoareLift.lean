@@ -17,7 +17,7 @@ import all Strata.DL.Lambda.Factory
 import all Strata.DL.Lambda.FactoryProps
 import all Strata.DL.Lambda.Denote.LExprDenote
 import all Strata.DL.Lambda.Denote.LExprSemanticsConsistent
-import all Strata.DL.Lambda.LExprDenoteEval
+import all Strata.DL.Lambda.DenoteEval.LExprDenoteEval
 
 /-! # Lifting lemmas for the Hoare-logic route
 
@@ -58,14 +58,14 @@ theorem fvarVal_of_store {tc : TyConstrInterp} [TyConstrInterp.AllInhabited tc]
 
 /-- **A function is its body.** In every model of a factory that resolves `n` to a function
     with body `body`, the function's interpretation at any arguments is the denotation of the
-    body with the parameters bound to those arguments (`LFunc.InterpConsistentBody`). -/
+    body with the parameters bound to those arguments (`LFuncG.InterpConsistentBody`). -/
 theorem opInterp_of_body {F : Lambda.Factory Core.CoreLParams} (model : Lambda.Interp F)
     {n : String} {fn : LFunc Core.CoreLParams} (hlookup : F[n]? = some fn)
-    {body : LExpr Core.CoreLParams.mono} (hbody : fn.body = some body) :
-    LFunc.InterpConsistentBody model.tcInterp model.opInterp fn body := by
-  have h := model.interpConsistent.1 n (Factory.getElem?_some_implies_mem hlookup) body
-    (by rw [Factory.getElem?_some_getElem hlookup]; exact hbody)
-  rwa [Factory.getElem?_some_getElem hlookup] at h
+    {body : Core.CoreExpr} (hbody : fn.body = some body) :
+    LFuncG.InterpConsistentBody model.tcInterp model.opInterp fn body := by
+  have h := model.interpConsistent.1 n (FactoryG.getElem?_some_implies_mem hlookup) body
+    (by rw [FactoryG.getElem?_some_getElem hlookup]; exact hbody)
+  rwa [FactoryG.getElem?_some_getElem hlookup] at h
 
 end HoareLift
 

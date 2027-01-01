@@ -171,27 +171,15 @@ Obligation: assert_3_514
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_14_0
+Obligation: insertLoopInvAssert_invariant_loop_14_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_14_1
+Obligation: insertLoopInvAssert_invariant_loop_14_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_14_2
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_14_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_14_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_14_2
+Obligation: insertLoopInvAssert_invariant_loop_14_2
 Property: assert
 Result: ✅ pass
 

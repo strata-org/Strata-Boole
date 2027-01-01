@@ -82,6 +82,7 @@ import StrataBooleTest.HoareLogic.hoare_single_rules
 import StrataBooleTest.HoareLogic.boole_globals
 import StrataBooleTest.HoareLogic.boole_exit
 import StrataBooleTest.HoareLogic.boole_call
+import StrataBooleTest.HoareLogic.boole_check
 import StrataBooleTest.HoareLogic.boole_functions
 import StrataBooleTest.HoareLogic.boole_smt
 import StrataBooleTest.HoareLogic.boole_trusted

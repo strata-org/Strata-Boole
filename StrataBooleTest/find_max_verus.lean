@@ -99,35 +99,19 @@ Obligation: witnessOccurs_ensures_2_1237
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_0
+Obligation: insertLoopInvAssert_invariant_loop_7_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_1
+Obligation: insertLoopInvAssert_invariant_loop_7_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_2
+Obligation: insertLoopInvAssert_invariant_loop_7_2
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_measure_lb_loop_7
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_2
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_measure_decrease_loop_7
+Obligation: insertLoopInvAssert_measure_loop_7
 Property: assert
 Result: ✅ pass
 

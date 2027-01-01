@@ -45,26 +45,20 @@ spec {
 };
 #end
 
-/-- info:
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
+/--
+info:
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_1
+Obligation: insertLoopInvAssert_invariant_loop_0_1
 Property: assert
 Result: ✅ pass
 
 Obligation: sum_to_n_ensures_1_1165
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" simpleInvariantSeed (options := .quiet)
 
@@ -103,34 +97,24 @@ spec {
 };
 #end
 
-/-- info:
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
+/--
+info:
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_1
+Obligation: insertLoopInvAssert_invariant_loop_0_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_2
+Obligation: insertLoopInvAssert_invariant_loop_0_2
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
+Obligation: linear_ladder_ensures_1_2325
 Property: assert
 Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_2
-Property: assert
-Result: ✅ pass
-
-Obligation: linear_ladder_ensures_1_2556
-Property: assert
-Result: ✅ pass-/
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" relationalInvariantSeed (options := .quiet)
 

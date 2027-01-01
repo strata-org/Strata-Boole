@@ -241,11 +241,11 @@ Obligation: assert_3_3851
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_59_0
+Obligation: insertLoopInvAssert_invariant_loop_59_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_59_1
+Obligation: insertLoopInvAssert_invariant_loop_59_1
 Property: assert
 Result: ✅ pass
 
@@ -279,14 +279,6 @@ Result: ✅ pass
 
 Obligation: set_res_calls_Sequence.update_4
 Property: out-of-bounds access check
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_59_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_59_1
-Property: assert
 Result: ✅ pass
 
 Obligation: to_u32s_ensures_5_4131
@@ -325,15 +317,15 @@ Obligation: set_h_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_60_0
+Obligation: insertLoopInvAssert_invariant_loop_60_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_60_1
+Obligation: insertLoopInvAssert_invariant_loop_60_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_60_2
+Obligation: insertLoopInvAssert_invariant_loop_60_2
 Property: assert
 Result: ✅ pass
 
@@ -413,18 +405,6 @@ Obligation: $__callElimAssert_rotate_right_requires_1_3757_48
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_60_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_60_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_60_2
-Property: assert
-Result: ✅ pass
-
 Obligation: set_state_out_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
@@ -497,11 +477,11 @@ Obligation: compress_pre_compress_requires_16_8606_calls_Sequence.select_0
 Property: out-of-bounds access check
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_61_0
+Obligation: insertLoopInvAssert_invariant_loop_61_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_61_1
+Obligation: insertLoopInvAssert_invariant_loop_61_1
 Property: assert
 Result: ✅ pass
 
@@ -514,14 +494,6 @@ Property: assert
 Result: ✅ pass
 
 Obligation: $__callElimAssert_compress_u32_requires_10_5053_57
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_61_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_61_1
 Property: assert
 Result: ✅ pass
 -/

@@ -51,6 +51,8 @@ def translateCore (p : StrataDDM.Program) : Except String Core.Program :=
 structure Ctx where
   /-- The `LExprParamsT` of `Core.Expression.Expr`. -/
   T : Lean.Expr
+  /-- The type of the locations a Core expression reads. -/
+  L : Lean.Expr
   /-- `Core.Expression`. -/
   P : Lean.Expr
   /-- `Core.Command`. -/
@@ -59,9 +61,9 @@ structure Ctx where
 def mkCtx : MetaM Ctx := do
   let P := mkConst ``Core.Expression
   let exprTy ← whnfR (mkApp (mkConst ``Imperative.PureExpr.Expr [Level.one]) P)
-  let some T := exprTy.app1? ``Lambda.LExpr
+  let some (T, L) := exprTy.app2? ``Lambda.LExpr
     | throwError "core_reflect: unexpected shape of Core.Expression.Expr: {exprTy}"
-  return { T, P, C := mkConst ``Core.Command }
+  return { T, L, P, C := mkConst ``Core.Command }
 
 def mkList (ty : Lean.Expr) (xs : List Lean.Expr) : Lean.Expr :=
   xs.foldr (fun x acc => mkApp3 (mkConst ``List.cons [0]) ty x acc)
@@ -143,19 +145,19 @@ def quantE : Lambda.QuantifierKind → Lean.Expr
 def optTyE (ty : Option Lambda.LMonoTy) : Lean.Expr := mkOption monoTyTy (ty.map monoTyE)
 
 partial def exprE (c : Ctx) : Core.Expression.Expr → Lean.Expr
-  | .const _ k => mkApp3 (mkConst ``Lambda.LExpr.const) c.T locE (constE k)
-  | .op _ o ty => mkApp4 (mkConst ``Lambda.LExpr.op) c.T locE (identE o) (optTyE ty)
-  | .bvar _ i => mkApp3 (mkConst ``Lambda.LExpr.bvar) c.T locE (toExpr i)
-  | .fvar _ x ty => mkApp4 (mkConst ``Lambda.LExpr.fvar) c.T locE (identE x) (optTyE ty)
+  | .const _ k => mkApp4 (mkConst ``Lambda.LExpr.const) c.T c.L locE (constE k)
+  | .op _ o ty => mkApp5 (mkConst ``Lambda.LExpr.op) c.T c.L locE (identE o) (optTyE ty)
+  | .bvar _ i => mkApp4 (mkConst ``Lambda.LExpr.bvar) c.T c.L locE (toExpr i)
+  | .read _ x ty => mkApp5 (mkConst ``Lambda.LExpr.read) c.T c.L locE (identE x) (optTyE ty)
   | .abs _ n ty e =>
-    mkApp5 (mkConst ``Lambda.LExpr.abs) c.T locE (toExpr n) (optTyE ty) (exprE c e)
+    mkApp6 (mkConst ``Lambda.LExpr.abs) c.T c.L locE (toExpr n) (optTyE ty) (exprE c e)
   | .quant _ k n ty tr e =>
     mkAppN (mkConst ``Lambda.LExpr.quant)
-      #[c.T, locE, quantE k, toExpr n, optTyE ty, exprE c tr, exprE c e]
-  | .app _ f a => mkApp4 (mkConst ``Lambda.LExpr.app) c.T locE (exprE c f) (exprE c a)
+      #[c.T, c.L, locE, quantE k, toExpr n, optTyE ty, exprE c tr, exprE c e]
+  | .app _ f a => mkApp5 (mkConst ``Lambda.LExpr.app) c.T c.L locE (exprE c f) (exprE c a)
   | .ite _ x y z =>
-    mkApp5 (mkConst ``Lambda.LExpr.ite) c.T locE (exprE c x) (exprE c y) (exprE c z)
-  | .eq _ a b => mkApp4 (mkConst ``Lambda.LExpr.eq) c.T locE (exprE c a) (exprE c b)
+    mkApp6 (mkConst ``Lambda.LExpr.ite) c.T c.L locE (exprE c x) (exprE c y) (exprE c z)
+  | .eq _ a b => mkApp5 (mkConst ``Lambda.LExpr.eq) c.T c.L locE (exprE c a) (exprE c b)
 
 def exprTy (c : Ctx) : Lean.Expr := mkApp (mkConst ``Imperative.PureExpr.Expr [Level.one]) c.P
 
@@ -165,16 +167,18 @@ def eonE (c : Ctx) : Imperative.ExprOrNondet Core.Expression → Lean.Expr
   | .det e => mkApp2 (mkConst ``Imperative.ExprOrNondet.det [Level.one]) c.P (exprE c e)
   | .nondet => mkApp (mkConst ``Imperative.ExprOrNondet.nondet [Level.one]) c.P
 
+def eventKindE : Imperative.EventKind → Lean.Expr
+  | .assert => mkConst ``Imperative.EventKind.assert
+  | .check => mkConst ``Imperative.EventKind.check
+  | .assume => mkConst ``Imperative.EventKind.assume
+  | .cover => mkConst ``Imperative.EventKind.cover
+
 def cmdE (c : Ctx) : Imperative.Cmd Core.Expression → Lean.Expr
   | .init x ty e _ =>
     mkApp5 (mkConst ``Imperative.Cmd.init [Level.one]) c.P (identE x) (lTyE ty) (eonE c e) (mdE c)
   | .set x e _ => mkApp4 (mkConst ``Imperative.Cmd.set [Level.one]) c.P (identE x) (eonE c e) (mdE c)
-  | .assert l e _ =>
-    mkApp4 (mkConst ``Imperative.Cmd.assert [Level.one]) c.P (toExpr l) (exprE c e) (mdE c)
-  | .assume l e _ =>
-    mkApp4 (mkConst ``Imperative.Cmd.assume [Level.one]) c.P (toExpr l) (exprE c e) (mdE c)
-  | .cover l e _ =>
-    mkApp4 (mkConst ``Imperative.Cmd.cover [Level.one]) c.P (toExpr l) (exprE c e) (mdE c)
+  | .event k l e _ =>
+    mkApp5 (mkConst ``Imperative.Cmd.event [Level.one]) c.P (eventKindE k) (toExpr l) (exprE c e) (mdE c)
 
 def callArgE (c : Ctx) : Imperative.CallArg Core.Expression → Lean.Expr
   | .inArg e => mkApp2 (mkConst ``Imperative.CallArg.inArg [Level.one]) c.P (exprE c e)
@@ -202,7 +206,6 @@ partial def stmtE (c : Ctx) : Core.Statement → Except String Lean.Expr
     pure <| mkAppN (mkConst ``Imperative.Stmt.loop [Level.one])
       #[c.P, c.C, eonE c g, mkOption (exprTy c) (m.map (exprE c)), invsE, ← stmtsE c b, mdE c]
   | .exit l _ => pure <| mkApp4 (mkConst ``Imperative.Stmt.exit [Level.one]) c.P c.C (toExpr l) (mdE c)
-  | .typeDecl _ _ => throw "type declarations are not supported"
 
 partial def stmtsE (c : Ctx) (ss : List Core.Statement) : Except String Lean.Expr := do
   return mkList (mkApp2 (mkConst ``Imperative.Stmt [Level.one]) c.P c.C) (← ss.mapM (stmtE c))
