@@ -423,7 +423,6 @@ def callRule : TacticM Unit := withMainContext do
       hoare_else "hoare: the callee has an `inout` parameter; this is not supported yet" =>
         first | rfl | decide
     case hinout' => first | rfl | decide
-    case hchecksTyped => decide +kernel
     case hmono => first | rfl | decide
     case hins => rfl
     case houtArgs => rfl
@@ -1747,8 +1746,8 @@ introduced with its evaluation, then the callee frame with one store fact per fo
 call asks is left as goals: one per `requires` of the callee, read at the frame, and the typing
 of the callee's formals. The goal that continues is `Q` at the store the call exits with: the
 callee's exit store agrees with the frame outside the outputs (`hagree`), each output holds a
-value named after the variable it is written to, and each `ensures` of the callee is a
-hypothesis `h<label>`. Every goal keeps the tag of the goal that was opened. -/
+value named after the variable it is written to, and each `ensures` of the callee, `free` or
+not, is a hypothesis `h<label>`. Every goal keeps the tag of the goal that was opened. -/
 elab "hoare_open_call" : tactic => withMainContext do
   let t := (← instantiateMVars (← getMainTarget)).consumeMData
   unless t.isAppOfArity ``Strata.Hoare.wpCallArgs 12 do
@@ -1818,7 +1817,7 @@ elab "hoare_open_call" : tactic => withMainContext do
     let hId := mkIdent (naming.clause (← currentLCtx) (← strLit label))
     let mem ← memProof i
     evalTactic (← `(tactic| try (
-      have $hId:ident := Strata.Hoare.ensures_eval $hpostE:ident $hfac:ident $mem rfl
+      have $hId:ident := Strata.Hoare.ensures_eval $hpostE:ident $hfac:ident $mem
       try dsimp only at $hId:ident)))
   -- the values of the outputs are values of their types, read like those of a declaration
   for i in List.range outF.length do
@@ -1999,6 +1998,7 @@ elab "hoare_clear" : tactic => do
     ``Strata.Hoare.loopInv, ``Strata.Hoare.ClauseHolds, ``Strata.Hoare.agreeExcept,
     ``Strata.Hoare.Eval.OverCore, ``Core.Specification.AxiomsBeforeProcedureDecl,
     ``Core.Logic.Hoare.Procedure.outputAsPredicate, ``Core.Logic.Hoare.Procedure.contractPost,
+    ``Strata.Hoare.calleeEnsures,
     ``Imperative.HasVal.value, ``Imperative.SemanticStore, ``Core.CoreStore, ``Imperative.Env,
     ``Lambda.ModeledFactory, ``Imperative.PureExpr.Factory,
     ``Core.Logic.InitEnvWFParams, ``Imperative.Logic.InitEnvWFParams,

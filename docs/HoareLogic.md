@@ -147,8 +147,9 @@ An `assume` restricts both: an `assert` is asked only where the assumptions befo
 hold, and the `ensures` only for executions whose assumptions hold.
 
 A clause marked `free` is the exception. A `free ensures` is not part of the theorem: it is
-not checked on the body, and a call does not get it as a hypothesis. A `free requires` is
-asked at every call like any other `requires` (`boole_free.lean`).
+not checked on the body. A call of a procedure without a body gets every `ensures` of the
+callee as a hypothesis, the `free` ones included, as Core's semantics assumes them. A
+`free requires` is asked at every call like any other `requires` (`boole_free.lean`).
 
 Execution means execution under Core's operational semantics, an inductive relation in
 Strata with one rule per construct. The theorem quantifies over it directly.
