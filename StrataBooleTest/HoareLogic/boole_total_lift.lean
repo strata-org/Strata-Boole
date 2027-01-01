@@ -291,4 +291,41 @@ theorem elem_contract (params : Core.Logic.InitEnvWFParams) :
 #guard_msgs in
 #print axioms elem_contract
 
+
+/-! ## A quantified guard that does not hold
+
+In the `else` branch the guard is false, and it is read as the negation of the quantified
+formula. -/
+
+def falseGuardPgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure Below (n : int) returns (r : int)
+spec {
+  ensures [res]: r == 2 || (exists i : int :: i < n);
+}
+{
+  if (forall i : int :: i >= n) { r := 2; } else { r := 3; }
+};
+#end
+
+boole_reflect falseGuardPgm
+
+/--
+trace: case else.res
+n : Int
+hguard : ¬∀ (v : Int), v ≥ n
+⊢ 3 = 2 ∨ ∃ v, v < n
+-/
+#guard_msgs in
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple falseGuardPgm_ast params "Below" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  trace_state
+  all_goals smt [*]
+
 end Strata.BooleTest.TotalLift

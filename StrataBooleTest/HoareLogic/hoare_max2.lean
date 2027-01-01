@@ -64,7 +64,7 @@ abbrev andE (a b : E) : E := .app Core.valueLoc (.app Core.valueLoc Core.boolAnd
 abbrev orE (a b : E) : E := .app Core.valueLoc (.app Core.valueLoc Core.boolOrOp a) b
 
 /-- The condition of the `if`. -/
-abbrev cond : E := geE (.fvar Core.valueLoc xV intTy) (.fvar Core.valueLoc yV intTy)
+abbrev cond : E := geE (.read Core.valueLoc xV intTy) (.read Core.valueLoc yV intTy)
 
 /-- Metadata and labels of the statements and clauses, read off the program so the shapes
     below are exact. -/
@@ -82,8 +82,8 @@ def md2 : Imperative.MetaData Core.Expression :=
 theorem max2_body_eq : max2Proc.body = .structured
     [.block "max2"
       [.ite (.det cond)
-        [.cmd (.cmd (.set rV (.det (.fvar Core.valueLoc xV intTy)) md1))]
-        [.cmd (.cmd (.set rV (.det (.fvar Core.valueLoc yV intTy)) md2))] md3] md4] false := by
+        [.cmd (.cmd (.set rV (.det (.read Core.valueLoc xV intTy)) md1))]
+        [.cmd (.cmd (.set rV (.det (.read Core.valueLoc yV intTy)) md2))] md3] md4] false := by
   native_decide
 
 def lbl0 : Core.CoreLabel :=
@@ -96,11 +96,11 @@ def mdP1 : Imperative.MetaData Core.Expression :=
   match max2Proc.spec.postconditions.toList with | _ :: (_, c) :: _ => c.md | _ => #[]
 
 theorem max2_posts : max2Proc.spec.postconditions.toList =
-    [(lbl0, { expr := andE (geE (.fvar Core.valueLoc rV intTy) (.fvar Core.valueLoc xV intTy))
-                            (geE (.fvar Core.valueLoc rV intTy) (.fvar Core.valueLoc yV intTy)),
+    [(lbl0, { expr := andE (geE (.read Core.valueLoc rV intTy) (.read Core.valueLoc xV intTy))
+                            (geE (.read Core.valueLoc rV intTy) (.read Core.valueLoc yV intTy)),
               attr := .Default, md := mdP0 }),
-     (lbl1, { expr := orE (.eq Core.valueLoc (.fvar Core.valueLoc rV intTy) (.fvar Core.valueLoc xV intTy))
-                          (.eq Core.valueLoc (.fvar Core.valueLoc rV intTy) (.fvar Core.valueLoc yV intTy)),
+     (lbl1, { expr := orE (.eq Core.valueLoc (.read Core.valueLoc rV intTy) (.read Core.valueLoc xV intTy))
+                          (.eq Core.valueLoc (.read Core.valueLoc rV intTy) (.read Core.valueLoc yV intTy)),
               attr := .Default, md := mdP1 })] := by
   native_decide
 
@@ -139,8 +139,8 @@ theorem inputs_of_cond (ρ : Imperative.Env Core.Expression) {b : Bool}
   obtain ⟨vy, hy, hsy⟩ := hin yV (.tcons "int" []) (by rw [max2_inputs]; simp)
   have hd := Lambda.LExpr.denoteEval_defines hcond
   have hvars : ∀ z ∈ [xV, yV], z ∈ Lambda.LExpr.LExpr.getVars cond := by
-    simp [Lambda.LExpr.LExpr.getVars, Core.intGeOp, Lambda.WFLFunc.opExpr,
-      Lambda.LFunc.opExpr, Lambda.LFuncDefined.opExpr]
+    simp [Core.intGeOp, Lambda.WFLFunc.opExpr,
+      Lambda.LFuncG.opExpr, Lambda.LFuncDefined.opExpr]
   obtain ⟨wx, hwx, htx⟩ := hd xV (hvars xV (by simp))
   obtain ⟨wy, hwy, hty⟩ := hd yV (hvars yV (by simp))
   rw [hx] at hwx; cases hwx

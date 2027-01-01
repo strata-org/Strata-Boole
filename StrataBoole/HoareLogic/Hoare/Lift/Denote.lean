@@ -6,12 +6,12 @@
 module
 
 public import Strata.DL.Lambda.Denote.LExprDenote
-public import Strata.DL.Lambda.LExprDenoteEvalProps
+public import Strata.DL.Lambda.DenoteEval.LExprDenoteEvalProps
 public import StrataBoole.HoareLogic.Hoare.Lift.Eval
 public import Strata.DL.Lambda.Denote.LExprDenoteSubst
 public import Strata.Languages.Core.FactoryOpsEvalProps.SeqEvalProps
 import all Strata.DL.Lambda.Denote.LExprDenote
-import all Strata.DL.Lambda.LExprDenoteEval
+import all Strata.DL.Lambda.DenoteEval.LExprDenoteEval
 import all Strata.DL.Lambda.LExprWF
 import Strata.DL.Lambda.LExprWFProps
 
@@ -69,15 +69,15 @@ private theorem denote_app2 {name : String} {a b c : LMonoTy} {e₁ e₂ : Expre
     (h₁ : LExpr.HasTypeA Δ e₁ a) (h₂ : LExpr.HasTypeA Δ e₂ b)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (.arrow a (.arrow b c)))) e₁) e₂) c) :
-    LExpr.denote tc op fv vt bv
+    LExpr.denote (T := CoreLParams) tc op fv vt bv
         (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (.arrow a (.arrow b c)))) e₁) e₂) c h
       = (op name ((LMonoTy.arrow a (.arrow b c)).substTyVars vt)
           : SortDenote tc (a.substTyVars vt) → SortDenote tc (b.substTyVars vt) →
             SortDenote tc (c.substTyVars vt))
-          (LExpr.denote tc op fv vt bv e₁ a h₁) (LExpr.denote tc op fv vt bv e₂ b h₂) := by
-  have hop' : LExpr.HasTypeA (T := CoreLParams) Δ
+          (LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ a h₁) (LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ b h₂) := by
+  have hop' : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ
       (.op m'' ⟨name, ()⟩ (some (.arrow a (.arrow b c)))) (.arrow a (.arrow b c)) := .op
-  have happ1 : LExpr.HasTypeA (T := CoreLParams) Δ
+  have happ1 : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ
       (.app m' (.op m'' ⟨name, ()⟩ (some (.arrow a (.arrow b c)))) e₁) (.arrow b c) :=
     .app hop' h₁
   rw [Lambda.denote_app bv happ1 h₂ h, Lambda.denote_app bv hop' h₁ happ1, Lambda.denote_op]
@@ -86,11 +86,11 @@ private theorem denote_app2 {name : String} {a b c : LMonoTy} {e₁ e₂ : Expre
 private theorem denote_app1 {name : String} {a c : LMonoTy} {e : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e a)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨name, ()⟩ (some (.arrow a c))) e) c) :
-    LExpr.denote tc op fv vt bv (.app m (.op m' ⟨name, ()⟩ (some (.arrow a c))) e) c h
+    LExpr.denote (T := CoreLParams) tc op fv vt bv (.app m (.op m' ⟨name, ()⟩ (some (.arrow a c))) e) c h
       = (op name ((LMonoTy.arrow a c).substTyVars vt)
           : SortDenote tc (a.substTyVars vt) → SortDenote tc (c.substTyVars vt))
-          (LExpr.denote tc op fv vt bv e a h₁) := by
-  have hop' : LExpr.HasTypeA (T := CoreLParams) Δ
+          (LExpr.denote (T := CoreLParams) tc op fv vt bv e a h₁) := by
+  have hop' : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ
       (.op m' ⟨name, ()⟩ (some (.arrow a c))) (.arrow a c) := .op
   rw [Lambda.denote_app bv hop' h₁ h, Lambda.denote_op]
 
@@ -98,8 +98,8 @@ private theorem denote_app1 {name : String} {a c : LMonoTy} {e : Expression.Expr
 private theorem denote_eq_iff {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e₁ τ) (h₂ : LExpr.HasTypeA Δ e₂ τ)
     (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) .bool) :
-    ((LExpr.denote tc op fv vt bv (.eq m e₁ e₂) .bool h : Bool) = true)
-      ↔ LExpr.denote tc op fv vt bv e₁ τ h₁ = LExpr.denote tc op fv vt bv e₂ τ h₂ := by
+    ((LExpr.denote (T := CoreLParams) tc op fv vt bv (.eq m e₁ e₂) .bool h : Bool) = true)
+      ↔ LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ τ h₁ = LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ τ h₂ := by
   constructor
   · intro htrue
     exact Classical.byContradiction fun hne => by
@@ -112,11 +112,11 @@ private theorem denote_eq_iff {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
 private def ofIntA {tc : TyConstrInterp} {vt : TyVarVal} (v : Int) : TyDenote tc vt .int := v
 
 private theorem denote_forall_int_iff {name : String} {tr body : Expression.Expr}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (.int :: Δ) body .bool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (.int :: Δ) body .bool)
     (h : LExpr.HasTypeA Δ (.quant m .all name (some .int) tr body) .bool) :
-    ((LExpr.denote tc op fv vt bv (.quant m .all name (some .int) tr body) .bool h : Bool) = true)
+    ((LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .all name (some .int) tr body) .bool h : Bool) = true)
       ↔ ∀ v : Int,
-          (LExpr.denote tc op fv vt (.cons (ofIntA v) bv) body .bool hb : Bool) = true := by
+          (LExpr.denote (T := CoreLParams) tc op fv vt (.cons (ofIntA v) bv) body .bool hb : Bool) = true := by
   constructor
   · intro hall v
     refine Classical.byContradiction fun hv => ?_
@@ -127,16 +127,16 @@ private theorem denote_forall_int_iff {name : String} {tr body : Expression.Expr
     exact Lambda.denote_quant_all_true bv hb h (fun x => hall x)
 
 private theorem denote_exists_int_iff {name : String} {tr body : Expression.Expr}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (.int :: Δ) body .bool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (.int :: Δ) body .bool)
     (h : LExpr.HasTypeA Δ (.quant m .exist name (some .int) tr body) .bool) :
-    ((LExpr.denote tc op fv vt bv (.quant m .exist name (some .int) tr body) .bool h : Bool) = true)
+    ((LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .exist name (some .int) tr body) .bool h : Bool) = true)
       ↔ ∃ v : Int,
-          (LExpr.denote tc op fv vt (.cons (ofIntA v) bv) body .bool hb : Bool) = true := by
+          (LExpr.denote (T := CoreLParams) tc op fv vt (.cons (ofIntA v) bv) body .bool hb : Bool) = true := by
   constructor
   · intro hex
     refine Classical.byContradiction fun hnone => ?_
     have hall : ∀ x : TyDenote tc vt .int,
-        (LExpr.denote tc op fv vt (.cons x bv) body .bool hb : Bool) = false :=
+        (LExpr.denote (T := CoreLParams) tc op fv vt (.cons x bv) body .bool hb : Bool) = false :=
       fun x => Bool.eq_false_iff.mpr (fun hx => hnone ⟨x, hx⟩)
     rw [Lambda.denote_quant_exist_false bv hb h hall] at hex
     exact Bool.false_ne_true hex
@@ -145,9 +145,9 @@ private theorem denote_exists_int_iff {name : String} {tr body : Expression.Expr
 
 private theorem denote_fvar_int_abbr [TyConstrInterp.AllInhabited tc] {σ : CoreStore}
     {x : CoreIdent} {n : Int} (hx : σ x = some (SemValue.ofInt tc n))
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some .int)) .int) :
-    (LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some .int)) .int h : Int) = n := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some .int)) .int) :
+    (LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some .int)) .int h : Int) = n := by
   rw [Lambda.denote_fvar]
   show (ValStore.fvarVal (T := CoreLParams) tc σ x (LMonoTy.int.substTyVars vt) : Int) = n
   simp only [ValStore.fvarVal, hx, Option.bind_some]
@@ -158,9 +158,9 @@ private theorem denote_fvar_int_abbr [TyConstrInterp.AllInhabited tc] {σ : Core
 
 private theorem denote_fvar_bool_abbr [TyConstrInterp.AllInhabited tc] {σ : CoreStore}
     {x : CoreIdent} {p : Bool} (hx : σ x = some (SemValue.ofBool tc p))
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some .bool)) .bool) :
-    (LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some .bool)) .bool h : Bool) = p := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some .bool)) .bool) :
+    (LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some .bool)) .bool h : Bool) = p := by
   rw [Lambda.denote_fvar]
   show (ValStore.fvarVal (T := CoreLParams) tc σ x (LMonoTy.bool.substTyVars vt) : Bool) = p
   simp only [ValStore.fvarVal, hx, Option.bind_some]
@@ -170,11 +170,11 @@ private theorem denote_fvar_bool_abbr [TyConstrInterp.AllInhabited tc] {σ : Cor
   rfl
 
 private theorem denote_forall_iff {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body .bool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (qty :: Δ) body .bool)
     (h : LExpr.HasTypeA Δ (.quant m .all name (some qty) tr body) .bool) :
-    ((LExpr.denote tc op fv vt bv (.quant m .all name (some qty) tr body) .bool h : Bool) = true)
+    ((LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .all name (some qty) tr body) .bool h : Bool) = true)
       ↔ ∀ v : TyDenote tc vt qty,
-          (LExpr.denote tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
+          (LExpr.denote (T := CoreLParams) tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
   constructor
   · intro hall v
     refine Classical.byContradiction fun hv => ?_
@@ -185,16 +185,16 @@ private theorem denote_forall_iff {name : String} {tr body : Expression.Expr} {q
     exact Lambda.denote_quant_all_true bv hb h (fun x => hall x)
 
 private theorem denote_exists_iff {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body .bool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (qty :: Δ) body .bool)
     (h : LExpr.HasTypeA Δ (.quant m .exist name (some qty) tr body) .bool) :
-    ((LExpr.denote tc op fv vt bv (.quant m .exist name (some qty) tr body) .bool h : Bool) = true)
+    ((LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .exist name (some qty) tr body) .bool h : Bool) = true)
       ↔ ∃ v : TyDenote tc vt qty,
-          (LExpr.denote tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
+          (LExpr.denote (T := CoreLParams) tc op fv vt (.cons v bv) body .bool hb : Bool) = true := by
   constructor
   · intro hex
     refine Classical.byContradiction fun hnone => ?_
     have hall : ∀ x : TyDenote tc vt qty,
-        (LExpr.denote tc op fv vt (.cons x bv) body .bool hb : Bool) = false :=
+        (LExpr.denote (T := CoreLParams) tc op fv vt (.cons x bv) body .bool hb : Bool) = false :=
       fun x => Bool.eq_false_iff.mpr (fun hx => hnone ⟨x, hx⟩)
     rw [Lambda.denote_quant_exist_false bv hb h hall] at hex
     exact Bool.false_ne_true hex
@@ -204,9 +204,9 @@ private theorem denote_exists_iff {name : String} {tr body : Expression.Expr} {q
 private theorem denote_fvar_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore}
     {x : CoreIdent} {T : LMonoTy} {a : TyDenote tc vt T}
     (hx : σ x = some ⟨tc, T.substTyVars vt, a⟩)
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
-    LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some T)) T h = a := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some T)) T) :
+    LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some T)) T h = a := by
   rw [Lambda.denote_fvar]
   show ValStore.fvarVal (T := CoreLParams) tc σ x (T.substTyVars vt) = a
   simp only [ValStore.fvarVal, hx, Option.bind_some]
@@ -226,53 +226,53 @@ variable {Δ : List LMonoTy} {bv : BVarVal tc vt Δ}
 variable {m : ExpressionMetadata}
 
 theorem denote_lit_int {i : Int}
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.const m (.intConst i)) tInt) :
-    toInt (LExpr.denote tc op fv vt bv (.const m (.intConst i)) tInt h) = i :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.const m (.intConst i)) tInt) :
+    toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv (.const m (.intConst i)) tInt h) = i :=
   Lambda.denote_intConst tc op fv vt bv h
 
 theorem denote_lit_bool {b : Bool}
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.const m (.boolConst b)) tBool) :
-    toBool (LExpr.denote tc op fv vt bv (.const m (.boolConst b)) tBool h) = b :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.const m (.boolConst b)) tBool) :
+    toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.const m (.boolConst b)) tBool h) = b :=
   Lambda.denote_boolConst tc op fv vt bv h
 
 /-- A bit-vector literal is the `BitVec` it writes. -/
 theorem denote_lit_bv {n : Nat} {b : BitVec n}
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.const m (.bitvecConst n b)) (.bitvec n)) :
-    LExpr.denote tc op fv vt bv (.const m (.bitvecConst n b)) (.bitvec n) h = b :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.const m (.bitvecConst n b)) (.bitvec n)) :
+    LExpr.denote (T := CoreLParams) tc op fv vt bv (.const m (.bitvecConst n b)) (.bitvec n) h = b :=
   Lambda.denote_bitvecConst tc op fv vt bv h
 
 /-- An integer variable, read from a store that binds it to an integer of the model. -/
 theorem denote_var_int [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent} {n : Int}
     (hx : σ x = some (SemValue.ofInt tc n))
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some tInt)) tInt) :
-    toInt (LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some tInt)) tInt h) = n :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some tInt)) tInt) :
+    toInt (LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some tInt)) tInt h) = n :=
   denote_fvar_int_abbr vt bv hx h
 
 /-- A Boolean variable, read from a store that binds it to a Boolean of the model. -/
 theorem denote_var_bool [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
     {p : Bool} (hx : σ x = some (SemValue.ofBool tc p))
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some tBool)) tBool) :
-    toBool (LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some tBool)) tBool h) = p :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some tBool)) tBool) :
+    toBool (LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some tBool)) tBool h) = p :=
   denote_fvar_bool_abbr vt bv hx h
 
 /-- Equality of two integer operands, as the Boolean it denotes. -/
 theorem denote_eq_int {e₁ e₂ : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e₁ tInt) (h₂ : LExpr.HasTypeA Δ e₂ tInt)
     (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) tBool) :
-    toBool (LExpr.denote tc op fv vt bv (.eq m e₁ e₂) tBool h)
-      = decide (toInt (LExpr.denote tc op fv vt bv e₁ tInt h₁)
-        = toInt (LExpr.denote tc op fv vt bv e₂ tInt h₂)) := by
+    toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.eq m e₁ e₂) tBool h)
+      = decide (toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ tInt h₁)
+        = toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ tInt h₂)) := by
   rw [Bool.eq_iff_iff, decide_eq_true_eq]
   exact denote_eq_iff fv vt bv h₁ h₂ h
 
 theorem denote_eq_bool {e₁ e₂ : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e₁ tBool) (h₂ : LExpr.HasTypeA Δ e₂ tBool)
     (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) tBool) :
-    toBool (LExpr.denote tc op fv vt bv (.eq m e₁ e₂) tBool h)
-      = decide (toBool (LExpr.denote tc op fv vt bv e₁ tBool h₁)
-        = toBool (LExpr.denote tc op fv vt bv e₂ tBool h₂)) := by
+    toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.eq m e₁ e₂) tBool h)
+      = decide (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ tBool h₁)
+        = toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ tBool h₂)) := by
   rw [Bool.eq_iff_iff, decide_eq_true_eq]
   exact denote_eq_iff fv vt bv h₁ h₂ h
 
@@ -289,20 +289,20 @@ theorem denote_ite_int {c t e : Expression.Expr}
     (hc : LExpr.HasTypeA Δ c tBool)
     (ht : LExpr.HasTypeA Δ t tInt) (he : LExpr.HasTypeA Δ e tInt)
     (h : LExpr.HasTypeA Δ (.ite m c t e) tInt) :
-    toInt (LExpr.denote tc op fv vt bv (.ite m c t e) tInt h)
-      = cond (toBool (LExpr.denote tc op fv vt bv c tBool hc))
-          (toInt (LExpr.denote tc op fv vt bv t tInt ht))
-          (toInt (LExpr.denote tc op fv vt bv e tInt he)) :=
+    toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv (.ite m c t e) tInt h)
+      = cond (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv c tBool hc))
+          (toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv t tInt ht))
+          (toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv e tInt he)) :=
   (congrArg toInt (Lambda.denote_ite (bvarVal := bv) hc ht he h)).trans (toInt_cond _ _ _)
 
 theorem denote_ite_bool {c t e : Expression.Expr}
     (hc : LExpr.HasTypeA Δ c tBool)
     (ht : LExpr.HasTypeA Δ t tBool) (he : LExpr.HasTypeA Δ e tBool)
     (h : LExpr.HasTypeA Δ (.ite m c t e) tBool) :
-    toBool (LExpr.denote tc op fv vt bv (.ite m c t e) tBool h)
-      = cond (toBool (LExpr.denote tc op fv vt bv c tBool hc))
-          (toBool (LExpr.denote tc op fv vt bv t tBool ht))
-          (toBool (LExpr.denote tc op fv vt bv e tBool he)) :=
+    toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.ite m c t e) tBool h)
+      = cond (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv c tBool hc))
+          (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv t tBool ht))
+          (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv e tBool he)) :=
   (congrArg toBool (Lambda.denote_ite (bvarVal := bv) hc ht he h)).trans (toBool_cond _ _ _)
 
 /-! ### Bound variables and quantifiers
@@ -314,8 +314,8 @@ integer bound variables are lifted. -/
 
 /-- The innermost bound integer. -/
 theorem denote_bvar_zero_int {τs : List LMonoTy} {bv : BVarVal tc vt τs} {v : Int}
-    (h : LExpr.HasTypeA (T := CoreLParams) (tInt :: τs) (.bvar m 0) tInt) :
-    toInt (LExpr.denote tc op fv vt (.cons (ofInt v) bv) (.bvar m 0) tInt h) = v := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (tInt :: τs) (.bvar m 0) tInt) :
+    toInt (LExpr.denote (T := CoreLParams) tc op fv vt (.cons (ofInt v) bv) (.bvar m 0) tInt h) = v := by
   unfold toInt
   rw [Lambda.denote_bvar]
   rfl
@@ -323,28 +323,28 @@ theorem denote_bvar_zero_int {τs : List LMonoTy} {bv : BVarVal tc vt τs} {v : 
 /-- A bound integer of an enclosing binder. -/
 theorem denote_bvar_succ_int {τ : LMonoTy} {τs : List LMonoTy} {bv : BVarVal tc vt τs}
     {x : TyDenote tc vt τ} {i : Nat}
-    (h : LExpr.HasTypeA (T := CoreLParams) (τ :: τs) (.bvar m (i + 1)) tInt)
-    (h' : LExpr.HasTypeA (T := CoreLParams) τs (.bvar m i) tInt) :
-    toInt (LExpr.denote tc op fv vt (.cons x bv) (.bvar m (i + 1)) tInt h)
-      = toInt (LExpr.denote tc op fv vt bv (.bvar m i) tInt h') := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (τ :: τs) (.bvar m (i + 1)) tInt)
+    (h' : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) τs (.bvar m i) tInt) :
+    toInt (LExpr.denote (T := CoreLParams) tc op fv vt (.cons x bv) (.bvar m (i + 1)) tInt h)
+      = toInt (LExpr.denote (T := CoreLParams) tc op fv vt bv (.bvar m i) tInt h') := by
   unfold toInt
   rw [Lambda.denote_bvar, Lambda.denote_bvar]
   rfl
 
 /-- A universal quantifier over `int`. -/
 theorem denote_forall_int {name : String} {tr body : Expression.Expr}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (tInt :: Δ) body tBool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (tInt :: Δ) body tBool)
     (h : LExpr.HasTypeA Δ (.quant m .all name (some tInt) tr body) tBool) :
-    (toBool (LExpr.denote tc op fv vt bv (.quant m .all name (some tInt) tr body) tBool h) = true)
-      = ∀ v : Int, toBool (LExpr.denote tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true :=
+    (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .all name (some tInt) tr body) tBool h) = true)
+      = ∀ v : Int, toBool (LExpr.denote (T := CoreLParams) tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true :=
   propext (denote_forall_int_iff fv vt bv hb h)
 
 /-- An existential quantifier over `int`. -/
 theorem denote_exists_int {name : String} {tr body : Expression.Expr}
-    (hb : LExpr.HasTypeA (T := CoreLParams) (tInt :: Δ) body tBool)
+    (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (tInt :: Δ) body tBool)
     (h : LExpr.HasTypeA Δ (.quant m .exist name (some tInt) tr body) tBool) :
-    (toBool (LExpr.denote tc op fv vt bv (.quant m .exist name (some tInt) tr body) tBool h) = true)
-      = ∃ v : Int, toBool (LExpr.denote tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true :=
+    (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .exist name (some tInt) tr body) tBool h) = true)
+      = ∃ v : Int, toBool (LExpr.denote (T := CoreLParams) tc op fv vt (.cons (ofInt v) bv) body tBool hb) = true :=
   propext (denote_exists_int_iff fv vt bv hb h)
 
 end Leaves
@@ -364,11 +364,11 @@ theorem denote_add (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Add", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
       tInt) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Add", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
         tInt h)
-      = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        + toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
+      = toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        + toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intAdd_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intAdd) _ _)
 
@@ -377,11 +377,11 @@ theorem denote_sub (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Sub", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
       tInt) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Sub", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
         tInt h)
-      = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        - toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
+      = toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        - toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intSub_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intSub) _ _)
 
@@ -390,11 +390,11 @@ theorem denote_mul (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Mul", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
       tInt) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Mul", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
         tInt h)
-      = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        * toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
+      = toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        * toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intMul_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intMul) _ _)
 
@@ -404,12 +404,12 @@ theorem denote_div (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Div", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
       tInt)
-    (hb : toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) ≠ 0) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    (hb : toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) ≠ 0) :
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Div", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
         tInt h)
-      = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        / toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
+      = toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        / toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intDiv_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intDiv) _ _ hb)
 
@@ -418,12 +418,12 @@ theorem denote_mod (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Mod", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
       tInt)
-    (hb : toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) ≠ 0) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    (hb : toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) ≠ 0) :
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Mod", ()⟩ (some (tArrow tInt (tArrow tInt tInt)))) e₁) e₂)
         tInt h)
-      = toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        % toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
+      = toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        % toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂) :=
   (denote_app2 (a := .int) (b := .int) (c := .int) fv vt bv h₁ h₂ h).trans
     (Core.intMod_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intMod) _ _ hb)
 
@@ -486,9 +486,9 @@ theorem denote_mod_any (hfac : Eval.OverCore f.factory)
 
 theorem denote_neg (hfac : Eval.OverCore f.factory) (h₁ : LExpr.HasTypeA Δ e₁ tInt)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨"Int.Neg", ()⟩ (some (tArrow tInt tInt))) e₁) tInt) :
-    toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.op m' ⟨"Int.Neg", ()⟩ (some (tArrow tInt tInt))) e₁) tInt h)
-      = - toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁) :=
+      = - toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁) :=
   (denote_app1 (a := .int) (c := .int) fv vt bv h₁ h).trans
     (Eval.intNeg_opInterp_of_lookup f.model (hfac _ _ Eval.coreFactory_intNeg) _)
 
@@ -499,11 +499,11 @@ theorem denote_lt (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Lt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Lt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
         tBool h)
-      = decide (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        < toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
+      = decide (toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        < toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
   (denote_app2 (a := .int) (b := .int) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.intLt_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intLt) _ _)
 
@@ -512,11 +512,11 @@ theorem denote_le (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Le", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Le", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
         tBool h)
-      = decide (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        ≤ toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
+      = decide (toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        ≤ toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
   (denote_app2 (a := .int) (b := .int) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.intLe_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intLe) _ _)
 
@@ -525,11 +525,11 @@ theorem denote_gt (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Gt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Gt", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
         tBool h)
-      = decide (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        > toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
+      = decide (toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        > toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
   (denote_app2 (a := .int) (b := .int) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.intGt_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intGt) _ _)
 
@@ -538,11 +538,11 @@ theorem denote_ge (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Int.Ge", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Int.Ge", ()⟩ (some (tArrow tInt (tArrow tInt tBool)))) e₁) e₂)
         tBool h)
-      = decide (toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
-        ≥ toInt (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
+      = decide (toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tInt h₁)
+        ≥ toInt (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tInt h₂)) :=
   (denote_app2 (a := .int) (b := .int) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.intGe_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_intGe) _ _)
 
@@ -553,11 +553,11 @@ theorem denote_and (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Bool.And", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Bool.And", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
         tBool h)
-      = (toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
-        && toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
+      = (toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
+        && toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.boolAnd_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolAnd) _ _)
 
@@ -566,11 +566,11 @@ theorem denote_or (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Bool.Or", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Bool.Or", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
         tBool h)
-      = (toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
-        || toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
+      = (toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
+        || toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.boolOr_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolOr) _ _)
 
@@ -579,11 +579,11 @@ theorem denote_implies (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Bool.Implies", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Bool.Implies", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
         tBool h)
-      = (!toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
-        || toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
+      = (!toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
+        || toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Core.boolImplies_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolImplies) _ _)
 
@@ -592,19 +592,19 @@ theorem denote_equiv (hfac : Eval.OverCore f.factory)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨"Bool.Equiv", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
       tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.app m' (.op m'' ⟨"Bool.Equiv", ()⟩ (some (tArrow tBool (tArrow tBool tBool)))) e₁) e₂)
         tBool h)
-      = (toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
-        == toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
+      = (toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁)
+        == toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₂ tBool h₂)) :=
   (denote_app2 (a := .bool) (b := .bool) (c := .bool) fv vt bv h₁ h₂ h).trans
     (Eval.boolEquiv_opInterp_of_lookup f.model (hfac _ _ Eval.coreFactory_boolEquiv) _ _)
 
 theorem denote_not (hfac : Eval.OverCore f.factory) (h₁ : LExpr.HasTypeA Δ e₁ tBool)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨"Bool.Not", ()⟩ (some (tArrow tBool tBool))) e₁) tBool) :
-    toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv
+    toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv
         (.app m (.op m' ⟨"Bool.Not", ()⟩ (some (tArrow tBool tBool))) e₁) tBool h)
-      = !toBool (LExpr.denote f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁) :=
+      = !toBool (LExpr.denote (T := CoreLParams) f.model.tcInterp f.model.opInterp fv vt bv e₁ tBool h₁) :=
   (denote_app1 (a := .bool) (c := .bool) fv vt bv h₁ h).trans
     (Core.boolNot_opInterp_of_lookup f.model (hfac _ _ Core.coreFactory_boolNot) _)
 
@@ -657,17 +657,17 @@ variable {m m' m'' : ExpressionMetadata}
 
 /-- A constant that is not built in: its interpretation. -/
 theorem denote_op0 {name : String} {c : LMonoTy} (_hname : name ∉ builtinOps)
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.op m ⟨name, ()⟩ (some c)) c) :
-    LExpr.denote tc op fv vt bv (.op m ⟨name, ()⟩ (some c)) c h = op name (c.substTyVars vt) := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.op m ⟨name, ()⟩ (some c)) c) :
+    LExpr.denote (T := CoreLParams) tc op fv vt bv (.op m ⟨name, ()⟩ (some c)) c h = op name (c.substTyVars vt) := by
   rw [Lambda.denote_op]
 
 /-- A unary operator that is not built in: its interpretation at the argument. -/
 theorem denote_op1 {name : String} {a c : LMonoTy} {e : Expression.Expr}
     (_hname : name ∉ builtinOps) (h₁ : LExpr.HasTypeA Δ e a)
     (h : LExpr.HasTypeA Δ (.app m (.op m' ⟨name, ()⟩ (some (tArrow a c))) e) c) :
-    LExpr.denote tc op fv vt bv (.app m (.op m' ⟨name, ()⟩ (some (tArrow a c))) e) c h
+    LExpr.denote (T := CoreLParams) tc op fv vt bv (.app m (.op m' ⟨name, ()⟩ (some (tArrow a c))) e) c h
       = (op name ((tArrow a c).substTyVars vt) : TyDenote tc vt a → TyDenote tc vt c)
-          (arg (LExpr.denote tc op fv vt bv e a h₁)) :=
+          (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e a h₁)) :=
   denote_app1 fv vt bv h₁ h
 
 /-- A binary operator that is not built in: its interpretation at the arguments. -/
@@ -675,11 +675,11 @@ theorem denote_op2 {name : String} {a b c : LMonoTy} {e₁ e₂ : Expression.Exp
     (_hname : name ∉ builtinOps) (h₁ : LExpr.HasTypeA Δ e₁ a) (h₂ : LExpr.HasTypeA Δ e₂ b)
     (h : LExpr.HasTypeA Δ
       (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (tArrow a (tArrow b c)))) e₁) e₂) c) :
-    LExpr.denote tc op fv vt bv
+    LExpr.denote (T := CoreLParams) tc op fv vt bv
         (.app m (.app m' (.op m'' ⟨name, ()⟩ (some (tArrow a (tArrow b c)))) e₁) e₂) c h
       = (op name ((tArrow a (tArrow b c)).substTyVars vt)
           : TyDenote tc vt a → TyDenote tc vt b → TyDenote tc vt c)
-          (arg (LExpr.denote tc op fv vt bv e₁ a h₁)) (arg (LExpr.denote tc op fv vt bv e₂ b h₂)) :=
+          (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ a h₁)) (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ b h₂)) :=
   denote_app2 fv vt bv h₁ h₂ h
 
 /-- Whether the operator at the head of an application is one that is not built in. -/
@@ -713,9 +713,22 @@ theorem denote_opN {a c : LMonoTy} {f e₁ e₂ e₃ : Expression.Expr}
 theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
     {T : LMonoTy} {a : TyDenote tc vt T} (_hT : T ≠ tInt ∧ T ≠ tBool)
     (hx : σ x = some ⟨tc, T.substTyVars vt, a⟩)
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
-    LExpr.denote tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
-      (.fvar m x (some T)) T h = a :=
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some T)) T) :
+    LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some T)) T h = a :=
+  denote_fvar_sort vt bv hx h
+
+/-- A bit-vector variable, read from a store that binds it to a `BitVec`. Apart from
+`denote_var_sort`: a literal is of type `BitVec n`, which is the type of a value of `bv n` only
+once that type is unfolded, and `simp` does not unfold it when it takes the value from the
+slot. -/
+theorem denote_var_bv [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
+    {n : Nat} {b : BitVec n}
+    (hx : σ x = some ⟨tc, (LMonoTy.bitvec n).substTyVars vt, b⟩)
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some (.bitvec n)))
+      (.bitvec n)) :
+    LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some (.bitvec n))) (.bitvec n) h = b :=
   denote_fvar_sort vt bv hx h
 
 open Classical in
@@ -733,9 +746,9 @@ theorem eqSort_eq_true {α : Type} (x y : α) : (eqSort x y = true) = (x = y) :=
 theorem denote_eq_sort {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
     (h₁ : LExpr.HasTypeA Δ e₁ τ) (h₂ : LExpr.HasTypeA Δ e₂ τ) (_hτ : τ ≠ tInt ∧ τ ≠ tBool)
     (h : LExpr.HasTypeA Δ (.eq m e₁ e₂) tBool) :
-    toBool (LExpr.denote tc op fv vt bv (.eq m e₁ e₂) tBool h)
-      = eqSort (arg (LExpr.denote tc op fv vt bv e₁ τ h₁))
-        (arg (LExpr.denote tc op fv vt bv e₂ τ h₂)) := by
+    toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.eq m e₁ e₂) tBool h)
+      = eqSort (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e₁ τ h₁))
+        (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e₂ τ h₂)) := by
   rw [Bool.eq_iff_iff, eqSort_eq_true]
   exact denote_eq_iff fv vt bv h₁ h₂ h
 
@@ -743,44 +756,44 @@ theorem denote_eq_sort {τ : LMonoTy} {e₁ e₂ : Expression.Expr}
 theorem denote_ite_sort {τ : LMonoTy} {c t e : Expression.Expr}
     (hc : LExpr.HasTypeA Δ c tBool) (ht : LExpr.HasTypeA Δ t τ) (he : LExpr.HasTypeA Δ e τ)
     (_hτ : τ ≠ tInt ∧ τ ≠ tBool) (h : LExpr.HasTypeA Δ (.ite m c t e) τ) :
-    LExpr.denote tc op fv vt bv (.ite m c t e) τ h
-      = cond (toBool (LExpr.denote tc op fv vt bv c tBool hc))
-          (arg (LExpr.denote tc op fv vt bv t τ ht)) (arg (LExpr.denote tc op fv vt bv e τ he)) :=
+    LExpr.denote (T := CoreLParams) tc op fv vt bv (.ite m c t e) τ h
+      = cond (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv c tBool hc))
+          (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv t τ ht)) (arg (LExpr.denote (T := CoreLParams) tc op fv vt bv e τ he)) :=
   Lambda.denote_ite (bvarVal := bv) hc ht he h
 
 /-- The innermost bound variable. -/
 theorem denote_bvar_zero {τ : LMonoTy} {τs : List LMonoTy} {bv : BVarVal tc vt τs}
-    {x : TyDenote tc vt τ} (h : LExpr.HasTypeA (T := CoreLParams) (τ :: τs) (.bvar m 0) τ) :
-    LExpr.denote tc op fv vt (.cons x bv) (.bvar m 0) τ h = x := by
+    {x : TyDenote tc vt τ} (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (τ :: τs) (.bvar m 0) τ) :
+    LExpr.denote (T := CoreLParams) tc op fv vt (.cons x bv) (.bvar m 0) τ h = x := by
   rw [Lambda.denote_bvar]
   rfl
 
 /-- A bound variable of an enclosing binder. -/
 theorem denote_bvar_succ {τ τ' : LMonoTy} {τs : List LMonoTy} {bv : BVarVal tc vt τs}
     {x : TyDenote tc vt τ'} {i : Nat}
-    (h : LExpr.HasTypeA (T := CoreLParams) (τ' :: τs) (.bvar m (i + 1)) τ)
-    (h' : LExpr.HasTypeA (T := CoreLParams) τs (.bvar m i) τ) :
-    LExpr.denote tc op fv vt (.cons x bv) (.bvar m (i + 1)) τ h
-      = LExpr.denote tc op fv vt bv (.bvar m i) τ h' := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (τ' :: τs) (.bvar m (i + 1)) τ)
+    (h' : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) τs (.bvar m i) τ) :
+    LExpr.denote (T := CoreLParams) tc op fv vt (.cons x bv) (.bvar m (i + 1)) τ h
+      = LExpr.denote (T := CoreLParams) tc op fv vt bv (.bvar m i) τ h' := by
   rw [Lambda.denote_bvar, Lambda.denote_bvar]
   rfl
 
 /-- A universal quantifier over a type other than `int`. -/
 theorem denote_forall_sort {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
-    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (qty :: Δ) body tBool)
     (h : LExpr.HasTypeA Δ (.quant m .all name (some qty) tr body) tBool) :
-    (toBool (LExpr.denote tc op fv vt bv (.quant m .all name (some qty) tr body) tBool h) = true)
+    (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .all name (some qty) tr body) tBool h) = true)
       = ∀ v : TyDenote tc vt qty,
-          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true :=
+          toBool (LExpr.denote (T := CoreLParams) tc op fv vt (.cons v bv) body tBool hb) = true :=
   propext (denote_forall_iff fv vt bv hb h)
 
 /-- An existential quantifier over a type other than `int`. -/
 theorem denote_exists_sort {name : String} {tr body : Expression.Expr} {qty : LMonoTy}
-    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (qty :: Δ) body tBool)
+    (_hq : qty ≠ tInt) (hb : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) (qty :: Δ) body tBool)
     (h : LExpr.HasTypeA Δ (.quant m .exist name (some qty) tr body) tBool) :
-    (toBool (LExpr.denote tc op fv vt bv (.quant m .exist name (some qty) tr body) tBool h) = true)
+    (toBool (LExpr.denote (T := CoreLParams) tc op fv vt bv (.quant m .exist name (some qty) tr body) tBool h) = true)
       = ∃ v : TyDenote tc vt qty,
-          toBool (LExpr.denote tc op fv vt (.cons v bv) body tBool hb) = true :=
+          toBool (LExpr.denote (T := CoreLParams) tc op fv vt (.cons v bv) body tBool hb) = true :=
   propext (denote_exists_iff fv vt bv hb h)
 
 /-! ### A quantifier as a Boolean
@@ -886,38 +899,38 @@ namespace BoundIn
 variable {σ : CoreStore} {tc : TyConstrInterp} {m : ExpressionMetadata}
 
 theorem const {c : LConst} : BoundIn σ tc (.const m c) :=
-  ⟨fun x ty hx => by simp [LExpr.freeVars] at hx⟩
+  ⟨fun x ty hx => by simp at hx⟩
 
 theorem op {o : CoreIdent} {ty : Option LMonoTy} : BoundIn σ tc (.op m o ty) :=
-  ⟨fun x ty' hx => by simp [LExpr.freeVars] at hx⟩
+  ⟨fun x ty' hx => by simp at hx⟩
 
 theorem bvar {i : Nat} : BoundIn σ tc (.bvar m i) :=
-  ⟨fun x ty hx => by simp [LExpr.freeVars] at hx⟩
+  ⟨fun x ty hx => by simp at hx⟩
 
 theorem fvar {x : CoreIdent} {ty : Option LMonoTy} {v : Expression.Val} (hx : σ x = some v)
-    (htc : v.tc = tc) (hty : ty = some v.sort.toMonoTy) : BoundIn σ tc (.fvar m x ty) := by
+    (htc : v.tc = tc) (hty : ty = some v.sort.toMonoTy) : BoundIn σ tc (.read m x ty) := by
   refine ⟨fun y ty' hy => ?_⟩
-  simp only [LExpr.freeVars, List.mem_singleton, Prod.mk.injEq] at hy
+  simp only [LExpr.freeVars_read_identifier, List.mem_singleton, Prod.mk.injEq] at hy
   obtain ⟨rfl, rfl⟩ := hy
   exact ⟨v, hx, htc, hty⟩
 
 /-- An integer variable bound to an integer of the factory. -/
 theorem var_int {F : Expression.Factory} {x : CoreIdent} {a : Int}
     (hx : σ x = some (Eval.intVal F a)) :
-    BoundIn σ F.model.tcInterp (.fvar m x (some tInt)) :=
+    BoundIn σ F.model.tcInterp (.read m x (some tInt)) :=
   fvar hx rfl rfl
 
 /-- A Boolean variable bound to a Boolean of the factory. -/
 theorem var_bool {F : Expression.Factory} {x : CoreIdent} {p : Bool}
     (hx : σ x = some (Eval.boolVal F p)) :
-    BoundIn σ F.model.tcInterp (.fvar m x (some tBool)) :=
+    BoundIn σ F.model.tcInterp (.read m x (some tBool)) :=
   fvar hx rfl rfl
 
 /-- A variable bound to a value of its type in the model of the factory. -/
 theorem var_sort {F : Expression.Factory} {x : CoreIdent} {T : LMonoTy}
     {a : TyDenote F.model.tcInterp F.tyVarVal T} (hx : σ x = some (Eval.sortVal F T a))
     (hT : (T.substTyVars F.tyVarVal).toMonoTy = T) :
-    BoundIn σ F.model.tcInterp (.fvar m x (some T)) :=
+    BoundIn σ F.model.tcInterp (.read m x (some T)) :=
   fvar hx rfl (by rw [hT])
 
 theorem app {f a : Expression.Expr} (hf : BoundIn σ tc f) (ha : BoundIn σ tc a) :
@@ -959,7 +972,7 @@ theorem evalBool_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expres
     {b : Bool} (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
     (LExpr.denoteEval F σ e = some (Eval.boolVal F b)) =
       (toBool (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty) = b) := by
   have hd : ValStore.Defines σ F.model.tcInterp e := by
     intro x hx
@@ -967,7 +980,7 @@ theorem evalBool_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expres
     obtain ⟨⟨x', ty⟩, hmem, rfl⟩ := List.mem_map.mp hx
     obtain ⟨v, hv, htc, -⟩ := hb.bound x' ty hmem
     exact ⟨v, hv, htc⟩
-  have hann : LExpr.annotateFvars (ValStore.ann σ) e = e :=
+  have hann : LExpr.annotateFvars (ValStore.ann (T := CoreLParams) σ) e = e :=
     LExpr.annotateFvars_eq_self e (fun x ty hx => by
       obtain ⟨v, hv, -, hty⟩ := hb.bound x ty hx
       exact ⟨_, hty, by simp [ValStore.ann, hv]⟩)
@@ -975,10 +988,10 @@ theorem evalBool_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expres
   rw [LExpr.denoteEval_eq_ofBool_iff (T := CoreLParams)]
   have key : ∀ (e' : Expression.Expr) (he : e' = e) (h : LExpr.HasTypeA [] e' .bool),
       (letI := F.model.allInhabited
-       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+       LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
          F.tyVarVal .nil e' .bool h) =
       (letI := F.model.allInhabited
-       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+       LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
          F.tyVarVal .nil e .bool hty) := by
     intro e' he h; subst he; rfl
   constructor
@@ -986,7 +999,7 @@ theorem evalBool_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expres
     rw [key _ hann h] at hv
     exact hv
   · intro hv
-    have hty' : LExpr.HasTypeA [] (LExpr.annotateFvars (ValStore.ann σ) e) .bool := by
+    have hty' : LExpr.HasTypeA [] (LExpr.annotateFvars (ValStore.ann (T := CoreLParams) σ) e) .bool := by
       rw [hann]; exact hty
     exact ⟨hd, hty', by rw [key _ hann hty']; exact hv⟩
 
@@ -995,7 +1008,7 @@ theorem eval_tt_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Express
     (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
     (Core.Expression.eval F σ e = some (Imperative.HasBool.ttVal F)) =
       (toBool (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty) = true) :=
   evalBool_eq_denote hb hty
 
@@ -1005,7 +1018,7 @@ theorem eval_ff_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Express
     (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
     (Core.Expression.eval F σ e = some (Imperative.HasBool.ffVal F)) =
       (toBool (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty) = false) :=
   evalBool_eq_denote hb hty
 
@@ -1016,7 +1029,7 @@ theorem eval_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expression
     (hty : LExpr.HasTypeA [] e T) (hg : T.IsGround) :
     (Core.Expression.eval F σ e = some v) =
       (v = Eval.sortVal F T (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e T hty)) := by
   have hd : ValStore.Defines σ F.model.tcInterp e := by
     intro x hx
@@ -1024,27 +1037,26 @@ theorem eval_eq_denote {F : Expression.Factory} {σ : CoreStore} {e : Expression
     obtain ⟨⟨x', ty⟩, hmem, rfl⟩ := List.mem_map.mp hx
     obtain ⟨w, hw, htc, -⟩ := hb.bound x' ty hmem
     exact ⟨w, hw, htc⟩
-  have hann : LExpr.annotateFvars (ValStore.ann σ) e = e :=
+  have hann : LExpr.annotateFvars (ValStore.ann (T := CoreLParams) σ) e = e :=
     LExpr.annotateFvars_eq_self e (fun x ty hx => by
       obtain ⟨w, hw, -, hty⟩ := hb.bound x ty hx
       exact ⟨_, hty, by simp [ValStore.ann, hw]⟩)
   have key : ∀ (e' : Expression.Expr) (he : e' = e) (h : LExpr.HasTypeA [] e' T),
       (letI := F.model.allInhabited
-       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+       LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
          F.tyVarVal .nil e' T h) =
       (letI := F.model.allInhabited
-       LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+       LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
          F.tyVarVal .nil e T hty) := by
     intro e' he h; subst he; rfl
-  have hty' : LExpr.HasTypeA [] (LExpr.annotateFvars (ValStore.ann σ) e) T := by
+  have hty' : LExpr.HasTypeA [] (LExpr.annotateFvars (ValStore.ann (T := CoreLParams) σ) e) T := by
     rw [hann]; exact hty
   have hev : Core.Expression.eval F σ e = some (Eval.sortVal F T (letI := F.model.allInhabited
-      LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+      LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
         F.tyVarVal .nil e T hty)) := by
     show LExpr.denoteEval F σ e = _
     rw [LExpr.denoteEval_of_hasTypeA (T := CoreLParams) hd hty' hg]
-    unfold LExpr.denoteEvalResult
-    rw [key _ hann hty']
+    rw [LExpr.denoteEvalResult_core (T := CoreLParams), key _ hann hty']
   rw [hev]
   exact propext ⟨fun h => (Option.some.inj h).symm, fun h => by rw [h]⟩
 
@@ -1053,7 +1065,7 @@ theorem eval_eq_denote_int {F : Expression.Factory} {σ : CoreStore} {e : Expres
     {v : Expression.Val} (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tInt) :
     (Core.Expression.eval F σ e = some v) =
       (v = Eval.intVal F (toInt (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e tInt hty))) :=
   eval_eq_denote hb hty rfl
 
@@ -1062,7 +1074,7 @@ theorem eval_eq_denote_bool {F : Expression.Factory} {σ : CoreStore} {e : Expre
     {v : Expression.Val} (hb : BoundIn σ F.model.tcInterp e) (hty : LExpr.HasTypeA [] e tBool) :
     (Core.Expression.eval F σ e = some v) =
       (v = Eval.boolVal F (toBool (letI := F.model.allInhabited
-        LExpr.denote F.model.tcInterp F.model.opInterp (ValStore.fvarVal F.model.tcInterp σ)
+        LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp (ValStore.fvarVal (T := CoreLParams) F.model.tcInterp σ)
           F.tyVarVal .nil e tBool hty))) :=
   eval_eq_denote hb hty rfl
 
@@ -1082,9 +1094,9 @@ variable {Δ : List LMonoTy} {bv : BVarVal tc vt Δ} {m : ExpressionMetadata}
 /-- A parameter in the valuation of a function body: the first one. -/
 theorem denote_param_self {x : CoreIdent} {T : LMonoTy} {rest : List (CoreIdent × LSort)}
     {v : TyDenote tc vt T} {vs : HList (SortDenote tc) (rest.map Prod.snd)}
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
-    LExpr.denote tc op (IdentInterp.withArgs fv ((x, T.substTyVars vt) :: rest) (.cons v vs)) vt bv
-      (.fvar m x (some T)) T h = v := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some T)) T) :
+    LExpr.denote (T := CoreLParams) tc op (IdentInterp.withArgs fv ((x, T.substTyVars vt) :: rest) (.cons v vs)) vt bv
+      (.read m x (some T)) T h = v := by
   rw [Lambda.denote_fvar]
   exact IdentInterp.withArgs_cons_self fv x _ rest v vs
 
@@ -1092,10 +1104,10 @@ theorem denote_param_self {x : CoreIdent} {T : LMonoTy} {rest : List (CoreIdent 
 theorem denote_param_next {x y : CoreIdent} {T : LMonoTy} {s : LSort}
     {rest : List (CoreIdent × LSort)} {v : SortDenote tc s}
     {vs : HList (SortDenote tc) (rest.map Prod.snd)} (hne : x ≠ y)
-    (h : LExpr.HasTypeA (T := CoreLParams) Δ (.fvar m x (some T)) T) :
-    LExpr.denote tc op (IdentInterp.withArgs fv ((y, s) :: rest) (.cons v vs)) vt bv
-        (.fvar m x (some T)) T h
-      = LExpr.denote tc op (IdentInterp.withArgs fv rest vs) vt bv (.fvar m x (some T)) T h := by
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some T)) T) :
+    LExpr.denote (T := CoreLParams) tc op (IdentInterp.withArgs fv ((y, s) :: rest) (.cons v vs)) vt bv
+        (.read m x (some T)) T h
+      = LExpr.denote (T := CoreLParams) tc op (IdentInterp.withArgs fv rest vs) vt bv (.read m x (some T)) T h := by
   rw [Lambda.denote_fvar, Lambda.denote_fvar]
   exact IdentInterp.withArgs_cons_of_ne fv _ rest v vs hne
 
@@ -1106,10 +1118,10 @@ theorem op_eq_body0 {F : Expression.Factory} {name : String} {c : LMonoTy}
     {fn : LFunc CoreLParams} {body : Expression.Expr}
     (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = c)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body c)
     (fv : FreeVarVal CoreLParams F.model.tcInterp) :
     F.model.opInterp name (c.substTyVars F.tyVarVal)
-      = LExpr.denote F.model.tcInterp F.model.opInterp
+      = LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body c hty := by
   have h := HoareLift.opInterp_of_body F.model hlookup hbody
   rcases fn with ⟨⟨fname, _, _, _, inputs, output, fbody, _, _, _, _, _⟩, _⟩
@@ -1122,12 +1134,12 @@ theorem op_eq_body1 {F : Expression.Factory} {name : String} {x : CoreIdent} {a 
     {fn : LFunc CoreLParams} {body : Expression.Expr}
     (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = c)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body c)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) :
     (F.model.opInterp name ((tArrow a c).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal c) v
-      = LExpr.denote F.model.tcInterp F.model.opInterp
+      = LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
           F.tyVarVal .nil body c hty := by
   have h := HoareLift.opInterp_of_body F.model hlookup hbody
@@ -1141,13 +1153,13 @@ theorem op_eq_body2 {F : Expression.Factory} {name : String} {x y : CoreIdent} {
     {fn : LFunc CoreLParams} {body : Expression.Expr}
     (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = c)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body c)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body c)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
     (F.model.opInterp name ((tArrow a (tArrow b c)).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
           TyDenote F.model.tcInterp F.tyVarVal c) v w
-      = LExpr.denote F.model.tcInterp F.model.opInterp
+      = LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
             (.cons v (.cons w .nil)))
           F.tyVarVal .nil body c hty := by
@@ -1169,22 +1181,22 @@ variable {fn : LFunc CoreLParams} {body : Expression.Expr}
 
 theorem op_iff_body0 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = tBool)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tBool)
     (fv : FreeVarVal CoreLParams F.model.tcInterp) :
     toBool (F.model.opInterp name ((tBool).substTyVars F.tyVarVal)) = true
-      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+      ↔ toBool (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body tBool hty) = true :=
   iff_of_eq (congrArg (fun r => toBool r = true) (op_eq_body0 hlookup hname hin hout hbody hty fv))
 
 theorem op_iff_body1 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = tBool)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tBool)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) :
     toBool ((F.model.opInterp name ((tArrow a tBool).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal tBool) v)
         = true
-      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+      ↔ toBool (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
           F.tyVarVal .nil body tBool hty) = true :=
   iff_of_eq (congrArg (fun r => toBool r = true)
@@ -1192,13 +1204,13 @@ theorem op_iff_body1 (hlookup : F.factory[name]? = some fn)
 
 theorem op_iff_body2 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = tBool)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tBool)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tBool)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
     toBool ((F.model.opInterp name ((tArrow a (tArrow b tBool)).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
           TyDenote F.model.tcInterp F.tyVarVal tBool) v w) = true
-      ↔ toBool (LExpr.denote F.model.tcInterp F.model.opInterp
+      ↔ toBool (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
             (.cons v (.cons w .nil)))
           F.tyVarVal .nil body tBool hty) = true :=
@@ -1207,34 +1219,34 @@ theorem op_iff_body2 (hlookup : F.factory[name]? = some fn)
 
 theorem op_int_body0 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = []) (hout : fn.output = tInt)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tInt)
     (fv : FreeVarVal CoreLParams F.model.tcInterp) :
     toInt (F.model.opInterp name ((tInt).substTyVars F.tyVarVal))
-      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+      = toInt (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [] .nil) F.tyVarVal .nil body tInt hty) :=
   congrArg toInt (op_eq_body0 hlookup hname hin hout hbody hty fv)
 
 theorem op_int_body1 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a)]) (hout : fn.output = tInt)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tInt)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) :
     toInt ((F.model.opInterp name ((tArrow a tInt).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal tInt) v)
-      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+      = toInt (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal)] (.cons v .nil))
           F.tyVarVal .nil body tInt hty) :=
   congrArg toInt (op_eq_body1 hlookup hname hin hout hbody hty fv v)
 
 theorem op_int_body2 (hlookup : F.factory[name]? = some fn)
     (hname : fn.name = ⟨name, ()⟩) (hin : fn.inputs = [(x, a), (y, b)]) (hout : fn.output = tInt)
-    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) [] body tInt)
+    (hbody : fn.body = some body) (hty : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) [] body tInt)
     (fv : FreeVarVal CoreLParams F.model.tcInterp)
     (v : TyDenote F.model.tcInterp F.tyVarVal a) (w : TyDenote F.model.tcInterp F.tyVarVal b) :
     toInt ((F.model.opInterp name ((tArrow a (tArrow b tInt)).substTyVars F.tyVarVal)
         : TyDenote F.model.tcInterp F.tyVarVal a → TyDenote F.model.tcInterp F.tyVarVal b →
           TyDenote F.model.tcInterp F.tyVarVal tInt) v w)
-      = toInt (LExpr.denote F.model.tcInterp F.model.opInterp
+      = toInt (LExpr.denote (T := CoreLParams) F.model.tcInterp F.model.opInterp
           (IdentInterp.withArgs fv [(x, a.substTyVars F.tyVarVal), (y, b.substTyVars F.tyVarVal)]
             (.cons v (.cons w .nil)))
           F.tyVarVal .nil body tInt hty) :=
