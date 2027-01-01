@@ -223,7 +223,8 @@ spec {
 };
 #end
 
-/-- info:
+/--
+info:
 Obligation: Seq_lib_insert_bv32_body_calls_Sequence.take_0
 Property: out-of-bounds access check
 Result: ✅ pass
@@ -522,6 +523,7 @@ Result: ✅ pass
 
 Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_61_1
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" sha256_compact_indexed_program (options := .quiet)
