@@ -60,6 +60,7 @@ structure TranslateState where
       classification. -/
   globalVarTypes : Std.HashMap String Lambda.LMonoTy := {}
   ctorTypes : Std.HashMap String (Lambda.LDatatype Unit) := {}
+  usesArrayLit : Bool := false
 
 abbrev TranslateM := StateT TranslateState (Except Message)
 
@@ -978,6 +979,29 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       .app booleLoc (.abs booleLoc "" (some valueTy) (Lambda.LExpr.liftBVars 1 acc)) (Lambda.LExpr.liftBVars 1 value)
 
     return .app booleLoc (.abs booleLoc "" (some coreSty) body) base
+  | .seq_lit _ ty first rest =>
+    let empty := Core.seqEmptyOp (some (← toCoreMonoType ty))
+    let base := mkCoreApp Core.seqBuildOp [empty, ← (toCoreExpr first)]
+    match rest with
+    | ⟨_, none⟩  => return base
+    | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
+      let vals ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
+      return vals.foldl (fun acc v => mkCoreApp Core.seqBuildOp [acc, v]) base
+  | .map_const _ kTy vTy v =>
+    let vTy ← toCoreMonoType vTy
+    let kTy ← toCoreMonoType kTy
+    let mapConstTy := LMonoTy.mkArrow vTy [Core.mapTy kTy vTy]
+    return mkCoreApp (Core.coreOpExpr (.map .Const) (some mapConstTy)) [← toCoreExpr v]
+  | .array_lit _ ty first rest  =>
+    modify fun s => { s with usesArrayLit := true }
+    let baseTy := Core.mapTy .int (← toCoreMonoType ty)
+    let base := .op booleLoc (mkIdent "$__array_base") (some baseTy)
+    let base' := mkCoreApp Core.mapUpdateOp [base, .intConst booleLoc 0, ← toCoreExpr first]
+    match rest with
+    | ⟨_, none⟩  => return base'
+    | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
+      let es ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
+      return (es.zipIdx 1).foldl (fun map (e, i) => mkCoreApp Core.mapUpdateOp [map, .intConst booleLoc (Int.ofNat i), e]) base'
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
@@ -1629,6 +1653,17 @@ def formatProgram (prog : Boole.Program) (gctx : GlobalContext) (dialects : Dial
   }
   (mformat (ArgF.op prog.toAst) ctx state).format
 
+-- Uninterpreted polymorphic base map `array_base<T>() : Map int T` used as the
+-- base map when lowering array literals `#[e0, e1, ..., en-1]`
+def arrayBaseFunc : List Core.Decl := [.func {
+  name := "$__array_base"
+  typeArgs := ["T"]
+  inputs := []
+  output := Core.mapTy .int (.ftvar "T")
+  body := none
+} .empty]
+
+
 def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : String := "") : Except Message Core.Program := do
   match p with
   | .prog _ ⟨_, cmds⟩ =>
@@ -1667,6 +1702,7 @@ def toCoreProgram (p : Boole.Program) (gctx : GlobalContext := {}) (fileName : S
     }
     let act : TranslateM Core.Program := do
       let decls := (← cmds.mapM toCoreDecls).toList.flatten
+      let decls := if (← get).usesArrayLit then arrayBaseFunc ++ decls else decls
       return { decls := decls }
     act.run' init
 
