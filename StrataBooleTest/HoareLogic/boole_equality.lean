@@ -390,4 +390,53 @@ example (params : Core.Logic.InitEnvWFParams) :
   trace_state
   all_goals grind
 
+/-! ## A bit-vector literal as a value
+
+A literal that is assigned, or passed to a call, is the value the later statements read. -/
+
+def bvValuePgm : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure Same (x : bv W8) returns (y : bv W8)
+spec {
+  ensures [same]: y == x;
+};
+
+procedure Assigned () returns (r : bv W8)
+spec {
+  ensures [res]: r == bv{8}(3);
+}
+{
+  var t : bv W8 := bv{8}(3);
+  call r := Same(t);
+};
+
+procedure Passed () returns (r : bv W8)
+spec {
+  ensures [res]: r == bv{8}(3);
+}
+{
+  call r := Same(bv{8}(3));
+};
+#end
+
+boole_reflect bvValuePgm
+
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvValuePgm_ast params "Assigned" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals smt [*]
+
+set_option maxHeartbeats 1000000 in
+example (params : Core.Logic.InitEnvWFParams) :
+    Core.Logic.Hoare.Procedure.contractTriple bvValuePgm_ast params "Passed" := by
+  hoare_contract
+  all_goals hoare_vcs
+  all_goals hoare_lift
+  all_goals smt [*]
+
 end Strata.BooleTest.Equality

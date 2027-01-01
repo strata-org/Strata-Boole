@@ -822,7 +822,7 @@ macro_rules
          Strata.Hoare.Denote.denote_forall_int, Strata.Hoare.Denote.denote_exists_int,
          Strata.Hoare.Denote.denote_op0, Strata.Hoare.Denote.denote_op1,
          Strata.Hoare.Denote.denote_op2, Strata.Hoare.Denote.denote_opN,
-         Strata.Hoare.Denote.denote_var_sort,
+         Strata.Hoare.Denote.denote_var_sort, Strata.Hoare.Denote.denote_var_bv,
          Strata.Hoare.Denote.denote_eq_sort, Strata.Hoare.Denote.denote_ite_sort,
          Strata.Hoare.Denote.denote_bvar_zero, Strata.Hoare.Denote.denote_bvar_succ,
          Strata.Hoare.Denote.denote_forall_sort, Strata.Hoare.Denote.denote_exists_sort,
@@ -1490,7 +1490,8 @@ elab "hoare_seq_facts" : tactic => withMainContext do
 
 /-- The value of an assignment or a declaration whose right-hand side evaluation cannot read:
 the hypothesis `hev : eval F σ e = some v` gives `v` as the value `e` denotes, an `Int`, a
-`Bool` or a value of the type of `e` in the model. Fails if it reads nothing. -/
+`Bool` or a value of the type of `e` in the model. The type is brought to normal form, as in
+`hoare_denote_core`: a literal is read at `bv8`, not at `c.ty`. Fails if it reads nothing. -/
 elab "hoare_denote_values" : tactic => do
   let g ← getMainGoal
   let hs ← g.withContext do
@@ -1505,11 +1506,13 @@ elab "hoare_denote_values" : tactic => do
       let some e := lhs.getAppArgs.back? | continue
       if ← needsDenote e then hs := hs ++ [d.fvarId]
     return hs
-  let mut progress := false
-  for fv in hs do
+  -- Read one value. With `whole`, a value whose expression is not read to the end is left as
+  -- it was: it reads a variable that has no value yet.
+  let readOne (fv : FVarId) (whole : Bool) : TacticM Bool := do
     let hStx ← withMainContext (Term.exprToSyntax (mkFVar fv))
     let hv := own `hv
-    let read ← Tactic.tryCatch
+    let saved ← saveState
+    Tactic.tryCatch
       (Tactic.withoutRecover do
         evalTactic (← `(tactic| (
           first
@@ -1518,13 +1521,31 @@ elab "hoare_denote_values" : tactic => do
             | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote_bool (by hoare_bound)
                 (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl))) $hStx
             | have $hv:ident := Eq.mp (Strata.Hoare.Denote.eval_eq_denote (by hoare_bound)
-                (Lambda.LExpr.typeCheck_to_HasTypeA (by first | decide +kernel | with_unfolding_all rfl)) rfl) $hStx
+                (Lambda.LExpr.typeCheck_to_HasTypeA (by first
+                  | decide +kernel
+                  | (with_unfolding_all (conv => lhs; whnf; arg 1; whnf)
+                     first | done | rfl)
+                  | with_unfolding_all rfl)) rfl) $hStx
           try clear $hStx
-          try hoare_denote at $hv:ident
-          subst $hv:ident)))
+          try hoare_denote at $hv:ident)))
+        if whole then
+          let unread ← withMainContext do
+            match (← getLCtx).findFromUserName? hv.getId with
+            | some d =>
+              pure ((← instantiateMVars d.type).find? (·.isConstOf ``Lambda.LExpr.denote)).isSome
+            | none => pure false
+          if unread then throwError "hoare: the value is not read to the end"
+        evalTactic (← `(tactic| subst $hv:ident))
         pure true)
-      (fun _ => pure false)
-    if read then progress := true
+      (fun _ => do saved.restore; pure false)
+  -- The values read to the end come first: the next round then knows them, and reads the
+  -- values that depend on them. Only when there is none is a value read as far as it goes.
+  let mut progress := false
+  for fv in hs do
+    if ← readOne fv true then progress := true
+  unless progress do
+    for fv in hs do
+      if ← readOne fv false then progress := true
   unless progress do throwError "hoare: no value to read through a denotation"
 
 /-- Read the conditions evaluation left as they were, `h : eval F σ e = some (ttVal F)`, as far

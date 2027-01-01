@@ -661,6 +661,19 @@ theorem denote_var_sort [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : C
       (.read m x (some T)) T h = a :=
   denote_fvar_sort vt bv hx h
 
+/-- A bit-vector variable, read from a store that binds it to a `BitVec`. Apart from
+`denote_var_sort`: a literal is of type `BitVec n`, which is the type of a value of `bv n` only
+once that type is unfolded, and `simp` does not unfold it when it takes the value from the
+slot. -/
+theorem denote_var_bv [TyConstrInterp.AllInhabited tc] {σ : CoreStore} {x : CoreIdent}
+    {n : Nat} {b : BitVec n}
+    (hx : σ x = some ⟨tc, (LMonoTy.bitvec n).substTyVars vt, b⟩)
+    (h : LExpr.HasTypeA (T := CoreLParams) (L := CoreIdent) Δ (.read m x (some (.bitvec n)))
+      (.bitvec n)) :
+    LExpr.denote (T := CoreLParams) tc op (ValStore.fvarVal (T := CoreLParams) tc σ) vt bv
+      (.read m x (some (.bitvec n))) (.bitvec n) h = b :=
+  denote_fvar_sort vt bv hx h
+
 open Classical in
 /-- Whether two values of a type other than `int` and `bool` are equal. It has a name of its
 own while a condition is read: to rewrite an operand under `decide (x = y)`, `simp` asks for a
