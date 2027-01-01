@@ -50,42 +50,28 @@ spec
 };
 #end
 
-/-- info:
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
+/--
+info:
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_1
+Obligation: insertLoopInvAssert_invariant_loop_0_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_1_0
+Obligation: insertLoopInvAssert_invariant_loop_1_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_1_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_1_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_1_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_1
+Obligation: insertLoopInvAssert_invariant_loop_1_1
 Property: assert
 Result: ✅ pass
 
 Obligation: InsertionSort_ensures_2_342
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" insertionSortPgm (options := .quiet)
 

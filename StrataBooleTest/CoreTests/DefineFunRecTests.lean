@@ -83,7 +83,7 @@ procedure test_sum_counterexample (a : nat, b : nat) spec {
   ensures nat.toInt(b) == 0;
 }
 {
-  assert [b_is_zero]: nat.toInt(b) == 0;
+  check [b_is_zero]: nat.toInt(b) == 0;
 };
 
 #end

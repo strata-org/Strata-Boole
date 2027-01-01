@@ -149,7 +149,7 @@ spec {
 
 boole_reflect lambdaArgPgm
 
-/-- error: incorrect number of universe levels Imperative.SemanticStore -/
+/-- error: incorrect number of universe levels Imperative.PureExpr -/
 #guard_msgs in
 set_option maxHeartbeats 1000000 in
 example (params : Core.Logic.InitEnvWFParams) :

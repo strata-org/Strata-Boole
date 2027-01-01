@@ -82,6 +82,7 @@ import StrataBooleTest.HoareLogic.hoare_single_rules
 import StrataBooleTest.HoareLogic.boole_globals
 import StrataBooleTest.HoareLogic.boole_exit
 import StrataBooleTest.HoareLogic.boole_call
+import StrataBooleTest.HoareLogic.boole_check
 import StrataBooleTest.HoareLogic.boole_functions
 import StrataBooleTest.HoareLogic.boole_smt
 import StrataBooleTest.HoareLogic.boole_trusted
@@ -105,3 +106,5 @@ import StrataBooleTest.matches_expr
 import StrataBooleTest.variable_bind_test_getbvarexpr
 import StrataBooleTest.struct_declaration
 import StrataBooleTest.struct_field_update
+import StrataBooleTest.sequence_literals
+import StrataBooleTest.array_literals

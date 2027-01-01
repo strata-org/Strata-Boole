@@ -304,8 +304,8 @@ translation gives a different Core program in the statement of the theorem.
 
 | | Covered | Not yet |
 | --- | --- | --- |
-| Statements | assignment, declarations with or without a value, `havoc`, `assume`, `assert`, `choose`, blocks, `if` and `if *`, `while`, `while *` and `for` with invariants, `exit` | an `exit` inside a branch or a loop that leaves an outer block; a function declared inside a body |
-| Procedures | `requires` and `ensures`, several results, global variables with `modifies` and `old`, a call of a procedure without a body | a call of a procedure with a body; a call of a procedure with `inout` parameters, so also of one that modifies a global; a call with a function or a datatype declared between callee and caller; a call of a procedure declared after its caller with an axiom declared between the two; a procedure with type parameters |
+| Statements | assignment, declarations with or without a value, `havoc`, `assume`, `assert`, `check`, `choose`, blocks, `if` and `if *`, `while`, `while *` and `for` with invariants, `exit` | an `exit` inside a branch or a loop that leaves an outer block; a function declared inside a body |
+| Procedures | `requires` and `ensures`, several results, global variables with `modifies` and `old`, a call of a procedure without a body | a call of a procedure with a body; a call of a procedure with `inout` parameters, so also of one that modifies a global; a call with a function or a datatype declared between callee and caller; a procedure with type parameters |
 | Operators lifted to Lean | on `int`: `+`, `-`, `*`, `div`, `mod`, the comparisons; on `bool`: `&&`, `\|\|`, `==>`, `<==>`, `!`; `==`, `if … then … else`, `∀` and `∃` over `int` | the `bv` operators: they stay function variables, so a goal that needs their meaning cannot be closed; `div` and `mod` by a divisor that is not known to be non-zero where the expression is read; a quantifier over `bool`, whose bound variable is not read as a `Bool`; a literal of type `real` |
 | Other types and functions | kept abstract, as described under [A proof, step by step](#a-proof-step-by-step): sequences, maps, datatypes, `nat`; equality between two such values; a function or a constructor at any number of arguments | the laws of maps, sequences and datatypes, unless the program states them as axioms; the definition of a function with more than two parameters, with a large body or with a division by a parameter: it gives no hypothesis; `distinct` and `lemma` declarations: they give no hypothesis |
 
@@ -323,7 +323,7 @@ Strata provides the logic (`Strata/Languages/Core/Logic/`):
 - `Triple`, a Hoare triple over Core's operational semantics. It covers every model of the
   functions in scope: every interpretation of them in which a function with a body is that
   body.
-- The rules, each a theorem: `set`, `init`, `havoc`, `assume`, `assert`, `seq`, `block`,
+- The rules, each a theorem: `set`, `init`, `havoc`, `assume`, `assert`, `check`, `seq`, `block`,
   `exit_cons`, `ite`, `while_rule` and `Procedure.call_of_contract`.
 - `Procedure.contractTriple`, the triple of a procedure's contract described above, with
   `old` snapshots for the parameters a procedure modifies.

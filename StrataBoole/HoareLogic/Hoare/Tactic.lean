@@ -104,7 +104,7 @@ def OwnHyp.is (kind : OwnHyp) (ty : Expr) : Bool :=
   | .factory => ty.isAppOf ``Imperative.PureExpr.Factory || ty.isAppOf ``Lambda.ModeledFactory
   | .factoryFact =>
     match ty.eq? with
-    | some (_, _, rhs) => rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 2
+    | some (_, _, rhs) => rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 3
     | none => false
   | .overCore => ty.isAppOf ``Strata.Hoare.Eval.OverCore
   | .axioms => ty.isAppOf ``Core.Specification.AxiomsBeforeProcedureDecl
@@ -197,17 +197,17 @@ partial def fvarsOf (e : Expr) : MetaM (List (Expr × Expr)) := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LExpr.const, _) | (``Lambda.LExpr.bvar, _) | (``Lambda.LExpr.op, _) => return []
-  | (``Lambda.LExpr.fvar, #[_, _, x, ty]) =>
+  | (``Lambda.LExpr.read, #[_, _, _, x, ty]) =>
     let ty ← whnf ty
     match ty.getAppFnArgs with
     | (``Option.some, #[_, ty]) => return [(x, ty)]
     | _ => return []
-  | (``Lambda.LExpr.app, #[_, _, f, a]) => return (← fvarsOf f) ++ (← fvarsOf a)
-  | (``Lambda.LExpr.eq, #[_, _, a, b]) => return (← fvarsOf a) ++ (← fvarsOf b)
-  | (``Lambda.LExpr.ite, #[_, _, c, t, f]) =>
+  | (``Lambda.LExpr.app, #[_, _, _, f, a]) => return (← fvarsOf f) ++ (← fvarsOf a)
+  | (``Lambda.LExpr.eq, #[_, _, _, a, b]) => return (← fvarsOf a) ++ (← fvarsOf b)
+  | (``Lambda.LExpr.ite, #[_, _, _, c, t, f]) =>
     return (← fvarsOf c) ++ (← fvarsOf t) ++ (← fvarsOf f)
-  | (``Lambda.LExpr.abs, #[_, _, _, _, b]) => fvarsOf b
-  | (``Lambda.LExpr.quant, #[_, _, _, _, _, tr, b]) => return (← fvarsOf tr) ++ (← fvarsOf b)
+  | (``Lambda.LExpr.abs, #[_, _, _, _, _, b]) => fvarsOf b
+  | (``Lambda.LExpr.quant, #[_, _, _, _, _, _, tr, b]) => return (← fvarsOf tr) ++ (← fvarsOf b)
   | _ => throwError "hoare: unexpected expression form{indentExpr e}"
 
 /-- The variables a statement list mentions, with their annotations, and the names it
@@ -228,8 +228,7 @@ partial def stmtsVars (ss : Expr) : MetaM (List (Expr × Expr) × List String) :
         | (``Imperative.Cmd.init, #[_, x, _, e, _]) =>
           decls := decls ++ [← identName x]
           if let some e ← detExpr? e then vars := vars ++ (← fvarsOf e)
-        | (``Imperative.Cmd.assert, #[_, _, e, _]) | (``Imperative.Cmd.assume, #[_, _, e, _])
-        | (``Imperative.Cmd.cover, #[_, _, e, _]) => vars := vars ++ (← fvarsOf e)
+        | (``Imperative.Cmd.event, #[_, _, _, e, _]) => vars := vars ++ (← fvarsOf e)
         | _ => pure ()
     | (``Imperative.Stmt.block, #[_, _, _, b, _]) =>
       let (v, d) ← stmtsVars b
@@ -424,7 +423,7 @@ def callRule : TacticM Unit := withMainContext do
       hoare_else "hoare: the callee has an `inout` parameter; this is not supported yet" =>
         first | rfl | decide
     case hinout' => first | rfl | decide
-    case hchecksTyped => decide
+    case hchecksTyped => decide +kernel
     case hmono => first | rfl | decide
     case hins => rfl
     case houtArgs => rfl
@@ -437,7 +436,7 @@ def callRule : TacticM Unit := withMainContext do
         caller" => (refine Strata.Hoare.factoryBeforeProcedure_eq_of_visible ?_; decide))))
   -- The axioms the callee sees are asked where the call's condition is opened (`hoare_vcs`).
   -- That they follow from the caller's is a condition on the program, so it is checked here.
-  if factory.isAppOfArity ``Core.Program.factoryBeforeProcedure 2 then
+  if factory.isAppOfArity ``Core.Program.factoryBeforeProcedure 3 then
     let visible ← mkAppM ``Strata.Hoare.calleeAxiomsVisible
       #[factory.getArg! 0, factory.getArg! 1, name]
     unless (← withAtLeastTransparency .default (whnf visible)).isConstOf ``Bool.true do
@@ -454,7 +453,8 @@ its variable in scope for the statements that follow it in its block. -/
 
 /-- What a statement is, by its constructor. -/
 inductive StmtKind where
-  | set | havoc | init | initNondet | assert | assume | cover | call | block | ite | loop | exit
+  | set | havoc | init | initNondet | assert | check | assume | cover | call | block | ite | loop
+  | exit
   | other
   deriving DecidableEq
 
@@ -473,9 +473,13 @@ def stmtKind (s : Expr) : MetaM (StmtKind × Option (String × Expr)) := do
       | (``Imperative.Cmd.init, #[_, x, ty, e, _]) =>
         let decl ← (← declaredType? ty).mapM fun mono => do return (← identName x, mono)
         return (if (← detExpr? e).isSome then .init else .initNondet, decl)
-      | (``Imperative.Cmd.assert, _) => return (.assert, none)
-      | (``Imperative.Cmd.assume, _) => return (.assume, none)
-      | (``Imperative.Cmd.cover, _) => return (.cover, none)
+      | (``Imperative.Cmd.event, #[_, k, _, _, _]) =>
+        match (← whnf k).constName? with
+        | some ``Imperative.EventKind.assert => return (.assert, none)
+        | some ``Imperative.EventKind.check => return (.check, none)
+        | some ``Imperative.EventKind.assume => return (.assume, none)
+        | some ``Imperative.EventKind.cover => return (.cover, none)
+        | _ => return (.other, none)
       | _ => return (.other, none)
     | (``Imperative.CmdExt.call, _) => return (.call, none)
     | _ => return (.other, none)
@@ -557,6 +561,7 @@ partial def walkTriple (env : TypeEnv) (g : MVarId) (ty : Expr) : TacticM (List 
     | .init => pure (do evalTactic (← `(tactic| apply Strata.Hoare.init_wp)))
     | .initNondet => pure (do evalTactic (← `(tactic| apply Strata.Hoare.init_nondet_wp)))
     | .assert => pure (do evalTactic (← `(tactic| apply Strata.Hoare.assert_wp)))
+    | .check => pure (do evalTactic (← `(tactic| apply Strata.Hoare.check_wp)))
     | .assume => pure (do evalTactic (← `(tactic| apply Strata.Hoare.assume_wp)))
     | .cover => pure (do evalTactic (← `(tactic| apply Strata.Hoare.cover_wp)))
     | .call => pure callRule
@@ -600,7 +605,7 @@ trusted, and its goal is closed. A procedure the program does not declare, and o
 parameters, are refused. -/
 elab "hoare_contract" : tactic => withMainContext do
   let ty := (← instantiateMVars (← getMainTarget)).consumeMData
-  unless ty.isAppOfArity ``Core.Logic.Hoare.Procedure.contractTriple 3 do
+  unless ty.isAppOfArity ``Core.Logic.Hoare.Procedure.contractTriple 4 do
     throwError "hoare: not the contract triple of a procedure{indentExpr ty}"
   let found ← whnf (← mkAppM ``Core.Program.findProcByString? #[ty.getArg! 0, ty.getArg! 2])
   let some (_, proc) := found.app2? ``Option.some
@@ -612,7 +617,7 @@ elab "hoare_contract" : tactic => withMainContext do
   let body ← whnf (← mkAppM ``Imperative.Procedure.body #[proc])
   if body.isAppOf ``Imperative.Body.abstract then
     evalTactic (← `(tactic|
-      exact Strata.Hoare.contractTriple_abstract _ _ _ _ (by rfl) (by rfl) (by decide)
+      exact Strata.Hoare.contractTriple_abstract _ _ _ _ (by rfl) (by rfl) (by decide +kernel)
         (by first | rfl | decide)))
     return
   unless body.isAppOf ``Imperative.Body.structured do
@@ -620,7 +625,7 @@ elab "hoare_contract" : tactic => withMainContext do
       supported"
   let F := own `F
   evalTactic (← `(tactic| (
-    refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide)
+    refine Strata.Hoare.contract_intro _ _ _ _ _ (by rfl) (by rfl) (by decide +kernel)
       (fun $F:ident => ?_)
     apply Strata.Hoare.vc_entry)))
   setGoals (← walkGoals (← paramTypes proc) (← getUnsolvedGoals))
@@ -910,16 +915,16 @@ partial def needsDenote (e : Expr) : MetaM Bool := do
   let e ← whnf e
   match e.getAppFnArgs with
   | (``Lambda.LExpr.abs, _) | (``Lambda.LExpr.quant, _) => return true
-  | (``Lambda.LExpr.const, #[_, _, c]) => return (← whnf c).isAppOf ``Lambda.LConst.bitvecConst
-  | (``Lambda.LExpr.op, #[_, _, o, _]) =>
+  | (``Lambda.LExpr.const, #[_, _, _, c]) => return (← whnf c).isAppOf ``Lambda.LConst.bitvecConst
+  | (``Lambda.LExpr.op, #[_, _, _, o, _]) =>
     return !Strata.Hoare.Denote.builtinOps.contains (← identName o)
-  | (``Lambda.LExpr.fvar, #[_, _, _, ty]) =>
+  | (``Lambda.LExpr.read, #[_, _, _, _, ty]) =>
     match (← whnf ty).getAppFnArgs with
     | (``Option.some, #[_, t]) => return !((← isIntTy t) || (← isBoolTy t))
     | _ => return false
-  | (``Lambda.LExpr.app, #[_, _, f, a]) => return (← needsDenote f) || (← needsDenote a)
-  | (``Lambda.LExpr.eq, #[_, _, a, b]) => return (← needsDenote a) || (← needsDenote b)
-  | (``Lambda.LExpr.ite, #[_, _, c, t, f]) =>
+  | (``Lambda.LExpr.app, #[_, _, _, f, a]) => return (← needsDenote f) || (← needsDenote a)
+  | (``Lambda.LExpr.eq, #[_, _, _, a, b]) => return (← needsDenote a) || (← needsDenote b)
+  | (``Lambda.LExpr.ite, #[_, _, _, c, t, f]) =>
     return (← needsDenote c) || (← needsDenote t) || (← needsDenote f)
   | _ => return false
 
@@ -1336,11 +1341,11 @@ core_builtin_names
 literal. -/
 partial def exprSize (e : Expr) : Nat :=
   match e.getAppFnArgs with
-  | (``Lambda.LExpr.app, #[_, _, f, a]) => 1 + exprSize f + exprSize a
-  | (``Lambda.LExpr.eq, #[_, _, a, b]) => 1 + exprSize a + exprSize b
-  | (``Lambda.LExpr.ite, #[_, _, c, t, f]) => 1 + exprSize c + exprSize t + exprSize f
-  | (``Lambda.LExpr.abs, #[_, _, _, _, b]) => 1 + exprSize b
-  | (``Lambda.LExpr.quant, #[_, _, _, _, _, _, b]) => 1 + exprSize b
+  | (``Lambda.LExpr.app, #[_, _, _, f, a]) => 1 + exprSize f + exprSize a
+  | (``Lambda.LExpr.eq, #[_, _, _, a, b]) => 1 + exprSize a + exprSize b
+  | (``Lambda.LExpr.ite, #[_, _, _, c, t, f]) => 1 + exprSize c + exprSize t + exprSize f
+  | (``Lambda.LExpr.abs, #[_, _, _, _, _, b]) => 1 + exprSize b
+  | (``Lambda.LExpr.quant, #[_, _, _, _, _, _, _, b]) => 1 + exprSize b
   | _ => 0
 
 /-- The largest body `hoare_functions` reads, in `exprSize`. -/
@@ -1377,7 +1382,7 @@ elab "hoare_functions" : tactic => withMainContext do
   let some _ ← OwnHyp.factoryFact.find? | return
   let ty ← OwnHyp.factoryFact.type
   let some (_, _, rhs) := ty.eq? | return
-  unless rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 2 do return
+  unless rhs.isAppOfArity ``Core.Program.factoryBeforeProcedure 3 do return
   let p := rhs.getArg! 0
   let procName := rhs.getArg! 1
   let decls ← listElems (← mkAppM ``Core.Program.declsBeforeProcedure #[p, procName])
@@ -1635,7 +1640,7 @@ elab "hoare_formulas_typed" : tactic => withMainContext do
   let pStx ← Term.exprToSyntax (rhs.getArg! 0)
   evalTactic (← `(tactic|
     have $(own `htyped):ident :
-        Core.Specification.Analysis.Program.formulasTypedB $pStx = true := by decide))
+        Core.Specification.Analysis.Program.formulasTypedB $pStx = true := by decide +kernel))
 
 /-- Open the hypothesis `hpre` of the entry implication, `entryPre proc F ρ`. The environment `ρ`
 is taken apart and its runtime factory replaced by `F`, so that every evaluation in the goal is
@@ -1665,7 +1670,7 @@ elab "hoare_open_pre" : tactic => withMainContext do
   let hout := own `hout
   let hΓ := own `hΓ
   evalTactic (← `(tactic| (
-    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, $hout:ident⟩, $hax:ident,
+    obtain ⟨⟨$hreq:ident, $hfac:ident, $hold:ident, $hin:ident, $hout:ident, -⟩, $hax:ident,
       $hwf:ident, $hF:ident⟩ := $hpre:ident
     have $hΓ:ident := Strata.Hoare.inputs_typed $hwf:ident $hin:ident
     rcases $ρ:ident with ⟨$σ₀:ident, $f:ident⟩

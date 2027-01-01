@@ -223,7 +223,7 @@ def Naming.of (g : MVarId) : MetaM Naming := g.withContext do
   -- the procedure, where the goal names it
   for ty in types do
     let some t := ty.find? fun t =>
-      (t.isAppOfArity `Core.Program.factoryBeforeProcedure 2 && (ast? (t.getArg! 0)).isSome) ||
+      (t.isAppOfArity `Core.Program.factoryBeforeProcedure 3 && (ast? (t.getArg! 0)).isSome) ||
       (t.isAppOf `Strata.Hoare.entryPre && t.getAppNumArgs ≥ 2 && (ast? (t.getArg! 0)).isSome)
       | continue
     let some r := ast? (t.getArg! 0) | continue

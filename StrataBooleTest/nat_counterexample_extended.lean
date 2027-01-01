@@ -18,10 +18,21 @@ Additional counterexample and regression tests:
 - User-defined `NatList` with `nat`-typed constructor fields verifies correctly
 -/
 
+/-- The obligations `unproved` are not proved, and every other one is. The solver's answer to a
+false claim over `nat` is `fail` or `unknown`, depending on how far its second query gets. -/
+private def expectUnproved (p : StrataDDM.Program) (unproved : List String) : IO Unit := do
+  let rs ← Strata.Boole.verify "cvc5" p (options := .quiet)
+  for l in unproved do
+    unless rs.any fun r => r.obligation.label == l && !r.isSuccess do
+      throw (IO.userError s!"{l} unexpectedly verified")
+  for r in rs do
+    if !unproved.contains r.obligation.label && !r.isSuccess then
+      throw (IO.userError s!"{r.obligation.label} did not verify")
+
 -- ── Test 3: requires-constrained nat — false claim about a positive nat ───
 -- `nat_toInt(a) >= 2` is the requires; the ensures `nat_toInt(a) == 0`
 -- is false because any a satisfying the requires has toInt ≥ 2 ≠ 0.
--- cvc5 returns a candidate counterexample, promoted to `❌ fail` via candidate-validation.
+-- The claim is not proved: `❌ fail` or `❓ unknown`, depending on the solver's second query.
 
 private def nat_range_prog : StrataDDM.Program :=
 #strata
@@ -30,54 +41,13 @@ program Boole;
 procedure test_nat_range (a : nat) returns ()
 spec {
   requires 2 <= nat_toInt(a);
-  ensures nat_toInt(a) == 0;
+  ensures [claim_post]: nat_toInt(a) == 0;
 }
-{ assert nat_toInt(a) == 0; };
+{ check [claim]: nat_toInt(a) == 0; };
 
 #end
 
-/-- info:
-Obligation: pos.toInt_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_terminates_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_body_calls_pos..xO_h_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_body_calls_pos..xI_h_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_2
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_3
-Property: assert
-Result: ✅ pass
-
-Obligation: assert_2_1042
-Property: assert
-Result: ❌ fail
-
-Obligation: test_nat_range_ensures_1_1011
-Property: assert
-Result: ❌ fail-/
-#guard_msgs in
-#eval Strata.Boole.verify "cvc5" nat_range_prog (options := .quiet)
+#eval expectUnproved nat_range_prog ["claim", "claim_post"]
 
 -- ── Test 4: user-defined integer-list datatype ─────────────────────────────
 -- Declares an `IntList` algebraic datatype with an `int` head field.
@@ -101,36 +71,38 @@ spec {
   requires 0 < IntList..head(l);
   ensures IntList..head(l) == 0;
 }
-{ assert IntList..head(l) == 0; };
+{ check IntList..head(l) == 0; };
 
 #end
 
-/-- info:
-Obligation: test_intlist_head_pre_test_intlist_head_requires_1_2590_calls_IntList..head_0
+/--
+info:
+Obligation: test_intlist_head_pre_test_intlist_head_requires_1_2501_calls_IntList..head_0
 Property: assert
 Result: ✅ pass
 
-Obligation: test_intlist_head_post_test_intlist_head_ensures_2_2623_calls_IntList..head_0
+Obligation: test_intlist_head_post_test_intlist_head_ensures_2_2534_calls_IntList..head_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_3_2658_calls_IntList..head_0
+Obligation: assert_assert_3_2569_calls_IntList..head_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_3_2658
+Obligation: assert_3_2569
 Property: assert
 Result: ❌ fail
 
-Obligation: test_intlist_head_ensures_2_2623
+Obligation: test_intlist_head_ensures_2_2534
 Property: assert
-Result: ❌ fail-/
+Result: ❌ fail
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" int_list_prog (options := .quiet)
 
 -- ── Test 5: nonlinear — square cannot be negative ──────────────────────────
 -- `nat_toInt(nat_mul(a, a)) < 0` is always false: any nat² ≥ 0.
--- cvc5 returns a candidate counterexample, promoted to `❌ fail` via candidate-validation.
+-- The claim is not proved: `❌ fail` or `❓ unknown`, depending on the solver's second query.
 
 private def nat_square_prog : StrataDDM.Program :=
 #strata
@@ -138,54 +110,13 @@ program Boole;
 
 procedure test_nat_square (a : nat) returns ()
 spec {
-  ensures nat_toInt(nat_mul(a, a)) < 0;
+  ensures [claim_post]: nat_toInt(nat_mul(a, a)) < 0;
 }
-{ assert nat_toInt(nat_mul(a, a)) < 0; };
+{ check [claim]: nat_toInt(nat_mul(a, a)) < 0; };
 
 #end
 
-/-- info:
-Obligation: pos.toInt_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_terminates_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_body_calls_pos..xO_h_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.toInt_body_calls_pos..xI_h_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_0
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_1
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_2
-Property: assert
-Result: ✅ pass
-
-Obligation: pos.fromInt_terminates_3
-Property: assert
-Result: ✅ pass
-
-Obligation: assert_1_3745
-Property: assert
-Result: ❌ fail
-
-Obligation: test_nat_square_ensures_0_3703
-Property: assert
-Result: ❌ fail-/
-#guard_msgs in
-#eval Strata.Boole.verify "cvc5" nat_square_prog (options := .quiet)
+#eval expectUnproved nat_square_prog ["claim", "claim_post"]
 
 -- ── Test 6: user-defined NatList datatype with nat-typed constructor fields ──
 -- Declares a `NatList` algebraic datatype whose `Cons` constructor carries a
@@ -213,7 +144,8 @@ spec {
 
 #end
 
-/-- info:
+/--
+info:
 Obligation: pos.toInt_terminates_0
 Property: assert
 Result: ✅ pass
@@ -246,20 +178,21 @@ Obligation: pos.fromInt_terminates_3
 Property: assert
 Result: ✅ pass
 
-Obligation: test_natlist_nonneg_post_test_natlist_nonneg_ensures_1_5375_calls_NatList..head_0
+Obligation: test_natlist_nonneg_post_test_natlist_nonneg_ensures_1_4551_calls_NatList..head_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_2_5421_calls_NatList..head_0
+Obligation: assert_assert_2_4597_calls_NatList..head_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_2_5421
+Obligation: assert_2_4597
 Property: assert
 Result: ✅ pass
 
-Obligation: test_natlist_nonneg_ensures_1_5375
+Obligation: test_natlist_nonneg_ensures_1_4551
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" nat_list_prog (options := .quiet)

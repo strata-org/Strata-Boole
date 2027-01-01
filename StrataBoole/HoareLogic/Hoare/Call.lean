@@ -188,7 +188,7 @@ theorem call_wp_abstract (p : Core.Program) (params : InitEnvWFParams) (caller p
   refine Procedure.call_of_contract p params procName callArgs md _ Q
     (contractTriple_abstract p params procName proc hproc hbody hchecksTyped hmono)
     ?_ ?_ ?_ ?_ ?_
-  · intro proc' h σ fac σ' emitted hexec
+  · intro proc' h σ fac σ' emitted _ hexec
     obtain rfl := hinst proc' h
     rw [hbody] at hexec
     cases hexec
@@ -361,7 +361,7 @@ theorem wpCall_of_args {factory : Lambda.Factory Core.CoreLParams} {p : Core.Pro
   · obtain ⟨ivs, ovs, hev, hrd, hin, hoo⟩ := binds_of_callEntry hinout hentry
     obtain ⟨⟨hpre, hf, hti, hto, hax⟩, -⟩ :=
       forallRead_elim hrd (forallEval_elim hev h) σAO hin hoo
-    refine ⟨⟨hpre, hf, ?_, hti, hto⟩, hax⟩
+    refine ⟨⟨hpre, hf, ?_, hti, hto, Core.CallEntry.domIn_entryScope hentry⟩, hax⟩
     intro id hid
     rw [hinout'] at hid
     cases hid
