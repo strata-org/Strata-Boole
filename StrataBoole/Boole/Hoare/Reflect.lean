@@ -37,6 +37,9 @@ private meta partial def deriveQuoters (name : Name) : StateT NameSet CommandEla
   liftM (elabCommand (← `(deriving instance Lean.ToExpr for $names:ident,*)))
 
 meta section
+-- String literals carry DDM's own literal type, which has no quotation yet.
+deriving instance ToExpr for StrataDDM.StrKind
+deriving instance ToExpr for StrataDDM.UStrLit
 run_cmd (deriveQuoters ``Strata.BooleDDM.Program).run' {}
 deriving instance ToExpr for GlobalKind
 end
