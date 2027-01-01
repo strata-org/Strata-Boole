@@ -235,7 +235,7 @@ procedure nondet_prefix () returns () {
 
 
 
-def typechecking_test : StrataDDM.Program :=
+def array_typing_test : StrataDDM.Program :=
 #strata
 program Boole;
 
@@ -251,14 +251,14 @@ Procedure 'bad_lit': Impossible to unify (arrow int (Map int int)) with (arrow n
 First mismatch: int with nat.
 -/
 #guard_msgs in
-#eval Strata.Boole.verify "cvc5" typechecking_test (options := .quiet)
+#eval Strata.Boole.verify "cvc5" array_typing_test (options := .quiet)
 
 
 /--
 error: Expression has type Map nat int when Map int int expected.
 -/
 #guard_msgs in
-def typechecking_test_swap : StrataDDM.Program :=
+def array_typing_test_swap : StrataDDM.Program :=
 #strata
 program Boole;
 
