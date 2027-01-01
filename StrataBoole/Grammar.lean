@@ -212,6 +212,11 @@ fn seq_drop_first (A : Type, s : Sequence A) : Sequence A =>
 fn seq_subrange (A : Type, s : Sequence A, lo : int, hi : int) : Sequence A =>
   "Sequence.subrange" "(" s ", " lo ", " hi ")";
 
+
+category LiteralListRest;
+op lit_rest(@[nonempty] rest : CommaSepBy Expr) : LiteralListRest => ", " rest:0;
+fn seq_lit (T : Type, expr : T, rest : Option LiteralListRest) : Sequence T => "[" expr:0 rest "]";
+
 // -- Option
 fn option_some   (T: Type, elem: T)   : option T => "some(" elem ")";
 fn option_none   (T: Type)            : option T => "none<" T ">";

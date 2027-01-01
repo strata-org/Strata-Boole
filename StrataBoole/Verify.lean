@@ -944,6 +944,14 @@ private def toCoreExpr (e : Boole.Expr) : TranslateM Core.Expression.Expr := do
       .app booleLoc (.abs booleLoc "" (some valueTy) (Lambda.LExpr.liftBVars 1 acc)) (Lambda.LExpr.liftBVars 1 value)
 
     return .app booleLoc (.abs booleLoc "" (some coreSty) body) base
+  | .seq_lit _ ty first rest =>
+    let empty := Core.seqEmptyOp (some (← toCoreMonoType ty))
+    let base := mkCoreApp Core.seqBuildOp [empty, ← (toCoreExpr first)]
+    match rest with
+    | ⟨_, none⟩  => return base
+    | ⟨_, some (.lit_rest _ ⟨_, tail⟩)⟩  =>
+      let vals ← tail.attach.toList.mapM fun ⟨v, _⟩ => toCoreExpr v
+      return vals.foldl (fun acc v => mkCoreApp Core.seqBuildOp [acc, v]) base
   | _ => throw (Message.fromString s!"Unsupported expression: {repr e}")
   termination_by (SizeOf.sizeOf e, 3)
 
