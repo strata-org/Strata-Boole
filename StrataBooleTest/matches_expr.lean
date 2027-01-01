@@ -119,12 +119,12 @@ spec{
   requires dp == ((1, true), (false, 2));
 }
 {
-  assert (p matches (a : int, b : int) && b < a);
-  assert (o matches some(v : int) && v == 2);
-  assert (o matches none);
-  assert (o_none matches some(v : int));
-  assert (o_none matches some(_));
-  assert (dp matches ((a: int, _), (_, b: int)) && a > b);
+  check (p matches (a : int, b : int) && b < a);
+  check (o matches some(v : int) && v == 2);
+  check (o matches none);
+  check (o_none matches some(v : int));
+  check (o_none matches some(_));
+  check (dp matches ((a: int, _), (_, b: int)) && a > b);
 };
 #end
 /--
@@ -141,27 +141,27 @@ Obligation: assert_4_2475
 Property: assert
 Result: ❌ fail
 
-Obligation: assert_assert_5_2525_calls_option..val_0
+Obligation: assert_assert_5_2524_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_5_2525
+Obligation: assert_5_2524
 Property: assert
 Result: ❌ fail
 
-Obligation: assert_6_2571
+Obligation: assert_6_2569
 Property: assert
 Result: ❌ fail
 
-Obligation: assert_7_2598
+Obligation: assert_7_2595
 Property: assert
 Result: ❌ fail
 
-Obligation: assert_8_2639
+Obligation: assert_8_2635
 Property: assert
 Result: ❌ fail
 
-Obligation: assert_9_2674
+Obligation: assert_9_2669
 Property: assert
 Result: ❌ fail
 -/
@@ -188,7 +188,7 @@ spec{
 #end
 /--
 info:
-Obligation: assert_1_3714
+Obligation: assert_1_3708
 Property: assert
 Result: ✅ pass
 -/
@@ -237,27 +237,27 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_3_4754_calls_option..val_0
+Obligation: assert_assert_3_4748_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_3_4754
+Obligation: assert_3_4748
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_4_4802_calls_option..val_0
+Obligation: assert_assert_4_4796_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_4_4802
+Obligation: assert_4_4796
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_5_4855_calls_option..val_0
+Obligation: assert_assert_5_4849_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_5_4855
+Obligation: assert_5_4849
 Property: assert
 Result: ✅ pass
 -/
@@ -289,35 +289,35 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_3_5831_calls_option..val_0
+Obligation: assert_assert_3_5825_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_3_5831_calls_option..val_1
+Obligation: assert_assert_3_5825_calls_option..val_1
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_3_5831
+Obligation: assert_3_5825
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_4_5883
+Obligation: assert_4_5877
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_5_5936_calls_option..val_0
+Obligation: assert_assert_5_5930_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_5_5936
+Obligation: assert_5_5930
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_6_5985_calls_option..val_0
+Obligation: assert_assert_6_5979_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_6_5985
+Obligation: assert_6_5979
 Property: assert
 Result: ✅ pass
 -/
@@ -335,7 +335,7 @@ procedure s4 (i : int, j : int)
 #end
 /--
 info:
-Obligation: assert_0_7043
+Obligation: assert_0_7037
 Property: assert
 Result: ✅ pass
 -/
@@ -362,11 +362,11 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_0_7397
+Obligation: assert_0_7391
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_1_7440
+Obligation: assert_1_7434
 Property: assert
 Result: ✅ pass
 -/
@@ -398,11 +398,11 @@ Obligation: option.getOrElse_body_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_assert_1_8055_calls_option..val_0
+Obligation: assert_assert_1_8049_calls_option..val_0
 Property: assert
 Result: ✅ pass
 
-Obligation: assert_1_8055
+Obligation: assert_1_8049
 Property: assert
 Result: ✅ pass
 -/
@@ -423,7 +423,7 @@ procedure match_quantified (s : Sequence int)
 #end
 /--
 info:
-Obligation: assert_0_8696
+Obligation: assert_0_8690
 Property: assert
 Result: ✅ pass
 -/

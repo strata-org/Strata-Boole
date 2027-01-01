@@ -110,7 +110,8 @@ spec { requires 0 <= n; }
 
 #end
 
-/-- info:
+/--
+info:
 Obligation: pos.toInt_terminates_0
 Property: assert
 Result: ✅ pass
@@ -143,13 +144,10 @@ Obligation: pos.fromInt_terminates_3
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_0_0
+Obligation: insertLoopInvAssert_invariant_loop_0_0
 Property: assert
 Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_0_0
-Property: assert
-Result: ✅ pass-/
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" loop_inv_prog (options := .quiet)
 
@@ -171,7 +169,8 @@ spec {
 
 #end
 
-/-- info:
+/--
+info:
 Obligation: pos.toInt_terminates_0
 Property: assert
 Result: ✅ pass
@@ -204,9 +203,10 @@ Obligation: pos.fromInt_terminates_3
 Property: assert
 Result: ✅ pass
 
-Obligation: test_spec_quant_ensures_0_4423
+Obligation: test_spec_quant_ensures_0_4308
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" spec_quant_prog (options := .quiet)
 
@@ -227,5 +227,22 @@ spec { ensures a + b == b + a; }
 /-- info: "type checks" -/
 #guard_msgs in
 #eval match Strata.Boole.typeCheck nat_header_prog Core.VerifyOptions.quiet with
+  | .ok _ => "type checks"
+  | .error e => toString (e.format none)
+
+-- ── Test E: nat only inside a `check` ────────────────────────────────────────
+-- The scan for nat covers every kind of statement that carries a condition.
+
+private def nat_check_prog : StrataDDM.Program :=
+#strata
+program Boole;
+
+procedure test_check_only () returns ()
+{ check [nonneg]: nat_toInt(nat_fromInt(3)) >= 0; };
+#end
+
+/-- info: "type checks" -/
+#guard_msgs in
+#eval match Strata.Boole.typeCheck nat_check_prog Core.VerifyOptions.quiet with
   | .ok _ => "type checks"
   | .error e => toString (e.format none)

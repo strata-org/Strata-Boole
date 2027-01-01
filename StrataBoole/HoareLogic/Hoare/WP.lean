@@ -201,6 +201,16 @@ theorem assert_wp (Q : Pred) (label : String) (e : Core.Expression.Expr)
       (fun _ h world => h.1 world))
     (fun _ h => h) (fun _ h => h.2)
 
+/-- `check` has the weakest precondition of `assert`. -/
+theorem check_wp (Q : Pred) (label : String) (e : Core.Expression.Expr)
+    (md : Imperative.MetaData Core.Expression) :
+    Triple π params (wpAssert factory Q label e md) [Core.Statement.check label e md] Q
+      (factory := factory) :=
+  Core.Logic.Hoare.consequence π params
+    (Core.Logic.Hoare.check π params label e md (wpAssert factory Q label e md)
+      (fun _ h world => h.1 world))
+    (fun _ h => h) (fun _ h => h.2)
+
 /-- Weakest precondition of `assume`: the rest, under the condition in some world. -/
 @[expose] def wpAssume (factory : Lambda.Factory Core.CoreLParams) (Q : Pred) (label : String)
     (e : Core.Expression.Expr) (md : Imperative.MetaData Core.Expression) : Pred :=

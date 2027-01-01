@@ -179,7 +179,8 @@ spec {
 };
 #end
 
-/-- info:
+/--
+info:
 Obligation: pos.toInt_terminates_0
 Property: assert
 Result: ✅ pass
@@ -244,27 +245,27 @@ Obligation: loop_invariant_calls_sum_of_scalars_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_0
+Obligation: insertLoopInvAssert_invariant_loop_7_0
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_1
+Obligation: insertLoopInvAssert_invariant_loop_7_1
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_2
+Obligation: insertLoopInvAssert_invariant_loop_7_2
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_3
+Obligation: insertLoopInvAssert_invariant_loop_7_3
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_4
+Obligation: insertLoopInvAssert_invariant_loop_7_4
 Property: assert
 Result: ✅ pass
 
-Obligation: insertLoopInvAssert_entry_invariant_loop_7_5
+Obligation: insertLoopInvAssert_invariant_loop_7_5
 Property: assert
 Result: ✅ pass
 
@@ -281,30 +282,6 @@ Property: out-of-bounds access check
 Result: ✅ pass
 
 Obligation: loop_invariant_end_calls_sum_of_scalars_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_0
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_1
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_2
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_3
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_4
-Property: assert
-Result: ✅ pass
-
-Obligation: insertLoopInvAssert_arbitrary_iter_maintain_invariant_loop_7_5
 Property: assert
 Result: ✅ pass
 

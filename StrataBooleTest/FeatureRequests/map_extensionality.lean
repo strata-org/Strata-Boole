@@ -38,14 +38,16 @@ spec {
 };
 #end
 
-/-- info:
-Obligation: assert_2_983
+/--
+info:
+Obligation: assert_2_982
 Property: assert
 Result: ✅ pass
 
-Obligation: map_extensionality_seed_ensures_1_960
+Obligation: map_extensionality_seed_ensures_1_959
 Property: assert
-Result: ✅ pass-/
+Result: ✅ pass
+-/
 #guard_msgs in
 #eval Strata.Boole.verify "cvc5" mapExtensionalitySeed (options := .quiet)
 

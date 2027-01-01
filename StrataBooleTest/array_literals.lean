@@ -201,6 +201,10 @@ procedure array_oob_comp () returns (){
   assert [neq_lit]: #[5,6][0] != #[9][0];
   assert [neg_oob]: #[5, 6][-1] == #[9][-1];
   assert [oob_unspec]: #[0][1] == 0;     // fails, as oob elements are fixed but unspecified
+};
+
+// in a procedure of its own: an assertion is assumed by what follows it, and `oob_unspec` implies this one
+procedure array_ext_len () returns (){
   assert [neq_ext_len]: #[0] =~= #[0,0];
 };
 
@@ -255,7 +259,7 @@ First mismatch: int with nat.
 
 
 /--
-error: Expression has type Map nat int when Map int int expected.
+error: Expression has type Map int nat when Map int int expected.
 -/
 #guard_msgs in
 def array_typing_test_swap : StrataDDM.Program :=

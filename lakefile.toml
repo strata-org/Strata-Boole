@@ -9,7 +9,7 @@ weakLeanArgs = ["--tstack=32768"]
 name = "Strata"
 # A fixed commit, not a branch name, so `lake update` cannot move it.
 git = "https://github.com/strata-org/Strata"
-rev = "66964241274d57f2860ea9b839e86405b4632f15"
+rev = "a5eeb51c0ab8e90e19c474177b4b2abe1d05efac"
 
 [[require]]
 name = "smt"
