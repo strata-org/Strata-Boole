@@ -24,8 +24,7 @@ Near-upstream anchors:
   `edwards_specs.rs` uses `.X`, `.Y`, `.Z`, `.T` fields on `EdwardsPoint`.
 - Struct declarations, named/positional literals, typed selectors, and field
   updates are covered by `struct_declaration.lean`.
-- Remaining gap: fixed-size `[T; N]` fields, Array literal syntax `[x, y, z, ...]` (#15)
-  and Rust-style `.field` syntax.
+- Remaining gap: Rust-style `.field` syntax.
 -/
 
 private def structFieldAccessSeed : StrataDDM.Program :=
@@ -47,14 +46,16 @@ spec {
   ensures [bounded]: fe_bounded(r, 4503599627370496);  // 2^52
 }
 {
-  var arr : Array;
-  arr := arr[0 := a->limbs:Array[0] + b->limbs:Array[0]];
-  arr := arr[1 := a->limbs:Array[1] + b->limbs:Array[1]];
-  arr := arr[2 := a->limbs:Array[2] + b->limbs:Array[2]];
-  arr := arr[3 := a->limbs:Array[3] + b->limbs:Array[3]];
-  arr := arr[4 := a->limbs:Array[4] + b->limbs:Array[4]];
 
-  r := new FieldElement51{limbs := arr};
+  r := new FieldElement51{
+    limbs := #[
+      (a->limbs:Array[0] + b->limbs:Array[0]),
+      (a->limbs:Array[1] + b->limbs:Array[1]),
+      (a->limbs:Array[2] + b->limbs:Array[2]),
+      (a->limbs:Array[3] + b->limbs:Array[3]),
+      (a->limbs:Array[4] + b->limbs:Array[4])
+    ]
+  };
 };
 #end
 
